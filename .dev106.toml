@@ -1,0 +1,9 @@
+image = "ghcr.io/junikimm717/dev106/nvim_6205:latest"
+
+labbc = true
+
+# Pass the Urbana board through for flashing and UART.
+usb = true
+
+telerun = false
+follow_host = true
