@@ -9,7 +9,7 @@ set_param general.maxThreads 4
 # refers to the "speed grade" of the chip
 
 set partNum xc7s50csga324-1
-set outputDir obj
+set outputDir obj/receiver
 file mkdir $outputDir
 set files [glob -nocomplain "$outputDir/*"]
 if {[llength $files] != 0} {
@@ -31,7 +31,7 @@ if {[llength $sources_v] > 0 } {
 }
 
 # read in constraint files:
-read_xdc [ glob ./xdc/*.xdc ]
+read_xdc [ ./xdc/receiver.xdc ]
 
 # read in all (if any) hex memory files:
 set sources_mem [ glob -nocomplain ./data/*.mem ]
@@ -54,7 +54,7 @@ generate_target all [get_ips]
 synth_ip [get_ips]
 
 #Run Synthesis
-synth_design -top top_level -part $partNum -verbose
+synth_design -top receiver_top_level -part $partNum -verbose
 #write_checkpoint -force $outputDir/post_synth.dcp
 report_timing_summary -file $outputDir/post_synth_timing_summary.rpt
 report_utilization -file $outputDir/post_synth_util.rpt -hierarchical -hierarchical_depth 4 -hierarchical_min_primitive_count 0

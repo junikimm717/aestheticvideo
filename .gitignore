@@ -29,6 +29,7 @@
 *.vcd
 obj_*
 logs
+obj/
 
 # Executables
 *.exe
@@ -39,3 +40,5 @@ logs
 *.gcno
 *qmake_gcov
 *.pro.user
+
+.DS_Store
