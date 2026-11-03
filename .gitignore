@@ -42,3 +42,5 @@ obj/
 *.pro.user
 
 .DS_Store
+
+sim_build/
