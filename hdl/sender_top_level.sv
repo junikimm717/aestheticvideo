@@ -16,6 +16,8 @@ module sender_top_level (
     input  wire  [ 3:0] btn,
     output logic [ 2:0] rgb0,
     output logic [ 2:0] rgb1,
+    // we need to output to this.
+    input wire [7:0] send_d,
     // seven segment
     output logic [ 3:0] ss0_an,      //anode control for upper four digits of seven-seg display
     output logic [ 3:0] ss1_an,      //anode control for lower four digits of seven-seg display

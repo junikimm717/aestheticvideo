@@ -5,17 +5,12 @@ module receiver_top_level (
     input  wire         clk_100mhz,
     output logic [15:0] led,
     // camera bus
-    input  wire  [ 7:0] camera_d,    // 8 parallel data wires
-    output logic        cam_xclk,    // XC driving camera
-    input  wire         cam_h_sync,  // camera h_sync wire
-    input  wire         cam_v_sync,  // camera v_sync wire
-    input  wire         cam_pclk,    // camera pixel clock
-    inout  wire         i2c_scl,     // i2c inout clock
-    inout  wire         i2c_sda,     // i2c inout data
     input  wire  [15:0] sw,
     input  wire  [ 3:0] btn,
     output logic [ 2:0] rgb0,
     output logic [ 2:0] rgb1,
+    // input from the pmod wires.
+    input wire [7:0] receive_d,
     // seven segment
     output logic [ 3:0] ss0_an,      //anode control for upper four digits of seven-seg display
     output logic [ 3:0] ss1_an,      //anode control for lower four digits of seven-seg display
@@ -27,20 +22,12 @@ module receiver_top_level (
     output logic        hdmi_clk_p,
     hdmi_clk_n  //differential hdmi clock
 );
-  // Filename defining the commands we send to the camera on startup
-  localparam CAMERA_SETTINGS_FILE = "rom.mem";
-  // IF your camera feed comes out upside-down, download the alternate
-  // memory file from the checkoff site, and replace "rom.mem" here
-  // with "rom_vflip.mem".
-
   // shut up those RGBs
   assign rgb1 = 0;
 
   // Clock and Reset Signals
-  logic sys_rst_camera;
   logic sys_rst_pixel;
 
-  logic clk_camera;
   logic clk_pixel;
   logic clk_5x;
   logic clk_xc;
@@ -57,22 +44,6 @@ module receiver_top_level (
       .clk_tmds(clk_5x),
       .reset(0)
   );
-
-  cw_fast_clk_wiz wizard_migcam (
-      .clk_in1(clk_100mhz),
-      .clk_camera(clk_camera),
-      .locked(clk_camera_locked),
-      .clk_xc(clk_xc),
-      .clk_100(clk_100_passthrough),
-      .reset(0)
-  );
-
-  // assign camera's xclk to pmod port: drive the operating clock of the camera!
-  // this port also is specifically set to high drive by the XDC file.
-  assign cam_xclk = clk_xc;
-  //assign sys_rst_camera = btn[0]; //use for resetting camera side of logic
-  //assign sys_rst_pixel = btn[0]; //use for resetting hdmi/draw side of logic
-
 
   // video signal generator signals
   logic        h_sync_hdmi;
@@ -126,37 +97,6 @@ module receiver_top_level (
   end
   assign sys_rst_pixel = sys_rst_pixel_buf[0];
 
-  always_ff @(posedge clk_camera) begin
-    camera_d_buf <= {camera_d, camera_d_buf[1]};
-    cam_pclk_buf <= {cam_pclk, cam_pclk_buf[1]};
-    cam_h_sync_buf <= {cam_h_sync, cam_h_sync_buf[1]};
-    cam_v_sync_buf <= {cam_v_sync, cam_v_sync_buf[1]};
-    sys_rst_camera_buf <= {btn[0], sys_rst_camera_buf[1]};
-  end
-
-  assign sys_rst_camera = sys_rst_camera_buf[0] || !clk_camera_locked;
-
-  logic [10:0] camera_h_count;
-  logic [ 9:0] camera_v_count;
-  logic [15:0] camera_pixel;
-  logic        camera_valid;
-
-  // your pixel_reconstruct module, from the exercise!
-  // hook it up to buffered inputs.
-  pixel_reconstruct pixel_reconstruct_m (
-      .clk(clk_camera),
-      .rst(sys_rst_camera),
-      .camera_pclk(cam_pclk_buf[0]),
-      .camera_h_sync(cam_h_sync_buf[0]),
-      .camera_v_sync(cam_v_sync_buf[0]),
-      .camera_data(camera_d_buf[0]),
-      .pixel_valid(camera_valid),
-      .pixel_h_count(camera_h_count),
-      .pixel_v_count(camera_v_count),
-      .pixel_data(camera_pixel)
-  );
-
-
   //two-port BRAM used to hold image from camera.
   //The camera is producing video at 720p and 30fps, but we can't store all of that
   //we're going to down-sample by a factor of 4 in both dimensions
@@ -176,24 +116,6 @@ module receiver_top_level (
   localparam FB_DEPTH = 320 * 180;
   localparam FB_SIZE  = $clog2(FB_DEPTH);
   logic [FB_SIZE-1:0] addra;  //used to specify address to write to in frame buffer
-
-  logic valid_camera_mem;  //used to enable writing pixel data to frame buffer
-  logic [15:0] camera_mem;  //used to pass pixel data into frame buffer
-
-
-  //TO DO in camera part 1:
-  always_ff @(posedge clk_camera) begin
-    //create logic to handle writing of camera.
-    //we want to down sample the data from the camera by a factor of four in both
-    //the x and y dimensions! TO DO
-    if (camera_valid && (camera_h_count & 3) == 0 && (camera_v_count & 3) == 0) begin
-      camera_mem <= camera_pixel;
-      addra <= (camera_h_count >> 2) + (camera_v_count >> 2) * 320;
-      valid_camera_mem <= 1;
-    end else begin
-      valid_camera_mem <= 0;
-    end
-  end
 
 
   xilinx_true_dual_port_read_first_2_clock_ram #(
@@ -677,23 +599,6 @@ module receiver_top_level (
 
   logic [23:0] bram_dout;
   logic [ 7:0] bram_addr;
-
-  // ROM holding pre-built camera settings to send
-  xilinx_single_port_ram_read_first #(
-      .RAM_WIDTH(24),
-      .RAM_DEPTH(256),
-      .RAM_PERFORMANCE("HIGH_PERFORMANCE"),
-      .INIT_FILE(CAMERA_SETTINGS_FILE)
-  ) registers (
-      .addra(bram_addr),  // Address bus, width determined from RAM_DEPTH
-      .dina(24'b0),  // RAM input data, width determined from RAM_WIDTH
-      .clka(clk_camera),  // Clock
-      .wea(1'b0),  // Write enable
-      .ena(1'b1),  // RAM Enable, for additional power savings, disable port when not in use
-      .rsta(sys_rst_camera),  // Output reset (does not affect memory contents)
-      .regcea(1'b1),  // Output register enable
-      .douta(bram_dout)  // RAM output data, width determined from RAM_WIDTH
-  );
 
   logic [23:0] registers_dout;
   logic [ 7:0] registers_addr;
