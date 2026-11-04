@@ -150,7 +150,7 @@ module receiver_top_level(
 
     high_definition_frame_buffer highdef_fb(
         // Input data from camera/pixel reconstructor
-        .clk_camera      (clk_camera),
+        .clk_input      (clk_camera),
         .sys_rst_camera  (sys_rst_camera),
         .camera_valid    (camera_valid),
         .camera_pixel    (camera_pixel[15:0]),
@@ -158,12 +158,21 @@ module receiver_top_level(
         .camera_v_count  (camera_v_count[9:0]),
 
         // Output data to HDMI display pipeline
-        .clk_pixel       (clk_pixel),
+        .clk_output       (clk_pixel),
         .sys_rst_pixel   (sys_rst_pixel),
         .active_draw_hdmi(active_draw_hdmi),
         .h_count_hdmi    (h_count_hdmi[10:0]),
         .v_count_hdmi    (v_count_hdmi[9:0]),
         .frame_buff_dram (frame_buff_dram[15:0]),
+
+        .chunk_in_tdata  (128'b0), // TODO(receiver)
+        .chunk_in_tvalid (1'b0), // TODO(receiver)
+        .chunk_in_tlast  (1'b0), // TODO(receiver)
+        .chunk_in_tready (), // TODO(receiver)
+        .chunk_out_tdata (),
+        .chunk_out_tvalid(),
+        .chunk_out_tlast (),
+        .chunk_out_tready(1'b0),
 
         // Clock/reset signals for UberDDR3 controller
         .clk_controller  (clk_controller),

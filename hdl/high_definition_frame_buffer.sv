@@ -10,7 +10,7 @@
 module high_definition_frame_buffer (
 
     // Input data from camera/pixel reconstructor
-    input wire        clk_camera,
+    input wire        clk_input,
     input wire        sys_rst_camera,
     input wire        camera_valid,
     input wire [15:0] camera_pixel,
@@ -18,13 +18,24 @@ module high_definition_frame_buffer (
     input wire [ 9:0] camera_v_count,
 
     // Output data to HDMI display pipeline
-    input wire        clk_pixel,
+    input wire        clk_output,
     input wire        sys_rst_pixel,
     input wire        active_draw_hdmi,
     input wire [10:0] h_count_hdmi,
     input wire [ 9:0] v_count_hdmi,
 
     output logic [15:0] frame_buff_dram,
+
+    // we want to read and write in batches.
+    input wire [127:0] chunk_in_tdata,
+    input wire chunk_in_tvalid,
+    input wire chunk_in_tlast,
+    output logic chunk_in_tready,
+
+    output logic [127:0] chunk_out_tdata,
+    output logic chunk_out_tvalid,
+    output logic chunk_out_tlast,
+    input wire chunk_out_tready,
 
     // Clock/reset signals for UberDDR controller
     input wire clk_controller,
@@ -56,20 +67,29 @@ module high_definition_frame_buffer (
   logic         camera_axis_tready;
   logic         camera_axis_tvalid;
 
+  logic [127:0] stacker_axis_tdata;
+  logic         stacker_axis_tlast;
+  logic         stacker_axis_tvalid;
+
+  assign camera_axis_tvalid = stacker_axis_tvalid || chunk_in_tvalid;
+  assign camera_axis_tdata  = chunk_in_tvalid ? chunk_in_tdata : stacker_axis_tdata;
+  assign camera_axis_tlast  = chunk_in_tvalid ? chunk_in_tlast : stacker_axis_tlast;
+  assign chunk_in_tready    = camera_axis_tready;
+
   // takes our 16-bit values and deserialize/stack them into 128-bit messages to write to DRAM
   // the data pipeline is designed such that we can fairly safely assume its always ready.
   stacker stacker_inst (
-      .clk(clk_camera),
+      .clk(clk_input),
       .rst(sys_rst_camera),
       .pixel_tvalid(camera_valid),
       .pixel_tready(),
       .pixel_tdata(camera_pixel),
       // TODO: define the tlast value! you can do it in one line, based on camera h_count/v_count values
       .pixel_tlast(camera_h_count == 639 && camera_v_count == 359 && camera_valid),  // CHANGE ME
-      .chunk_tvalid(camera_axis_tvalid),
+      .chunk_tvalid(stacker_axis_tvalid),
       .chunk_tready(camera_axis_tready),
-      .chunk_tdata(camera_axis_tdata),
-      .chunk_tlast(camera_axis_tlast)
+      .chunk_tdata(stacker_axis_tdata),
+      .chunk_tlast(stacker_axis_tlast)
   );
 
   logic [127:0] camera_memclk_axis_tdata;
@@ -83,7 +103,7 @@ module high_definition_frame_buffer (
   clockdomain_fifo camera_data_fifo (
       .sender_rst(sys_rst_camera),
 
-      .sender_clk(clk_camera),
+      .sender_clk(clk_input),
       .sender_axis_tvalid(camera_axis_tvalid),
       .sender_axis_tready(camera_axis_tready),
       .sender_axis_tdata(camera_axis_tdata),
@@ -208,6 +228,13 @@ module high_definition_frame_buffer (
   logic         display_axis_tvalid;
   logic         display_axis_prog_empty;
 
+  logic         unstacker_chunk_tready;
+
+  assign display_axis_tready = unstacker_chunk_tready || chunk_out_tready;
+  assign chunk_out_tdata     = display_axis_tdata;
+  assign chunk_out_tvalid    = display_axis_tvalid;
+  assign chunk_out_tlast     = display_axis_tlast;
+
   clockdomain_fifo pdfifo (
       .sender_rst(i_rst),
       .sender_clk(clk_controller),
@@ -216,7 +243,7 @@ module high_definition_frame_buffer (
       .sender_axis_tdata(display_memclk_axis_tdata),
       .sender_axis_tlast(display_memclk_axis_tlast),
       .sender_axis_prog_full(display_memclk_axis_prog_full),
-      .receiver_clk(clk_pixel),
+      .receiver_clk(clk_output),
       .receiver_axis_tvalid(display_axis_tvalid),
       .receiver_axis_tready(display_axis_tready),
       .receiver_axis_tdata(display_axis_tdata),
@@ -230,10 +257,10 @@ module high_definition_frame_buffer (
   logic        frame_buff_tlast;
 
   unstacker unstacker_inst (
-      .clk(clk_pixel),
+      .clk(clk_output),
       .rst(sys_rst_pixel),
       .chunk_tvalid(display_axis_tvalid),
-      .chunk_tready(display_axis_tready),
+      .chunk_tready(unstacker_chunk_tready),
       .chunk_tdata(display_axis_tdata),
       .chunk_tlast(display_axis_tlast),
       .pixel_tvalid(frame_buff_tvalid),
