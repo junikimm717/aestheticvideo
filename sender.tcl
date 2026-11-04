@@ -9,7 +9,7 @@ set_param general.maxThreads 4
 # refers to the "speed grade" of the chip
 
 set partNum xc7s50csga324-1
-set outputDir obj/sender
+set outputDir obj
 file mkdir $outputDir
 set files [glob -nocomplain "$outputDir/*"]
 if {[llength $files] != 0} {

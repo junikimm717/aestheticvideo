@@ -6,4 +6,10 @@ DIR="$(realpath "$(dirname "$0" )" )"
 
 cd "$DIR/.."
 
+OUT=dist/sender
+mkdir -p "$OUT"
+rm -rf "$OUT/hdl" "$OUT/xdc" "$OUT/data" "$OUT/sender.tcl"
+cp -r hdl xdc data sender.tcl "$OUT/"
+
+cd "$OUT"
 lab-bc build ./ sender.tcl

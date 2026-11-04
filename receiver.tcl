@@ -9,7 +9,7 @@ set_param general.maxThreads 4
 # refers to the "speed grade" of the chip
 
 set partNum xc7s50csga324-1
-set outputDir obj/receiver
+set outputDir obj
 file mkdir $outputDir
 set files [glob -nocomplain "$outputDir/*"]
 if {[llength $files] != 0} {
@@ -31,7 +31,7 @@ if {[llength $sources_v] > 0 } {
 }
 
 # read in constraint files:
-read_xdc [ ./xdc/receiver.xdc ]
+read_xdc [ glob ./xdc/receiver.xdc ]
 
 # read in all (if any) hex memory files:
 set sources_mem [ glob -nocomplain ./data/*.mem ]
