@@ -45,3 +45,7 @@ obj/
 
 sim_build/
 .nvim/
+
+dist/*/*
+!dist/*/.gitkeep
+_history/
