@@ -59,10 +59,15 @@ module decryptor #(
     .data_out(ghash_out)
   );
 
-  logic is_G_post_ghash_pipe;
-  logic data_post_ghash_pipe;
+  logic         is_G_post_ghash_pipe;
+  logic [127:0] data_post_ghash_pipe;
   delay pipeline_is_G #(.DELAY(GHASH_DELAY), .WIDTH(1)) (.din(is_G_block), .dout(is_G_post_ghash_pipe));
   delay pipeline_data_G #(.DELAY(GHASH_DELAY), .WIDTH(128)) (.din(intermediate_data), .dout(data_post_ghash_pipe));
+
+  logic ghash_correct;
+  assign ghash_correct = (data_post_ghash_pipe == ghash_out);
+
+  //TODO: wire this to readout
 
 
   // TODO: connect up the aes algorithm
