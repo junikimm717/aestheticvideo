@@ -2,8 +2,8 @@
 module aes(
   input wire clk,
   input wire rst,
-
   input wire en,
+
   input wire data_in_valid,
   input wire [127:0] data_in,
   input wire [95:0] nonce,
@@ -19,13 +19,13 @@ endmodule
 module ghash(
   input wire clk,
   input wire rst,
+  input wire en,
 
   input wire data_in_valid,
   input wire [127:0] data_in,
 
   input wire [127:0] secret,
 
-  output logic data_out_valid,
   output logic [127:0] data_out
 );
 endmodule

@@ -1,39 +1,71 @@
+`include "constants.svh"
 `default_nettype none
-module decryptor (
-    input wire clk,
-    input wire rst,
 
-    input wire [127:0] up_data,
-    input wire up_is_hash,
+// the entire decryptor is one axi module (unlike the encryptor!)
+module decryptor #(
+  NUM_F_BLOCKS = 5,
+)(
+  input wire clk,
+  input wire rst,
 
-    // EVERY MODULE NEEDS THESE FOUR WIRES!!!
-    input  wire  up_valid,
-    input  wire  down_ready,
-    output logic ready,
-    output logic valid,
+  input wire [127:0] up_data,
+  input wire up_is_hash,
+  input wire up_tlast,
 
-    output logic [127:0] up_fin,
-    output logic [127:0] up_ghash,
-    output logic [ 95:0] up_nonce,
-    output logic [ 31:0] up_counter
-);
+  input wire [127:0] secret, // constant
 
-  logic [127:0] gen_dout;
-  logic [95:0] gen_nonce;
-  logic [31:0] gen_counter;
+  // EVERY MODULE NEEDS THESE FOUR WIRES!!!
+  input  wire  up_valid,
+  input  wire  down_ready,
+  output logic ready,
+  output logic valid,
 
-  encrypt_siggen generator(
-    .clk(clk),
-    .rst(rst),
-    .up_valid(up_valid),
-    .down_ready(down_ready),
-    .dout(gen_dout),
-    .nonce(gen_nonce),
-    .counter(gen_counter)
+  output logic [127:0] data_out,
+  output logic tlast,
   );
 
-  // TODO: sconnect up siggten, the aes algorithm, and backpressure logic with
-  // the ghash
+  logic [127:0] intermediate_data;
+  logic [95:0] current_nonce;
+  logic [31:0] current_counter;
+
+  decryptor_deserializer deserial (
+    .clk(clk),
+    .rst(rst),
+    .up_data(up_data),
+    .up_is_hash(up_is_hash),
+    .data_in_valid(up_valid),
+
+    .data_out(intermediate_data),
+    .nonce_out(current_nonce),
+    .counter_out(current_counter)
+  );
+
+  // combinationally assign helper valid wires
+  logic is_G_block;
+  logic is_F_block;
+  assign is_G_block = (current_counter == (NUM_F_BLOCKS - 1));
+  assign is_F_block = (current_counter > 0) && (!is_G_block);
+
+  // ghash on NFFF...F but NOT the last G
+  logic [127:0] ghash_out;
+
+  ghash validator (
+    .clk(clk),
+    .rst(rst),
+    .en(down_ready),
+    .data_in_valid(!is_G_block),
+    .data_in(intermediate_data),
+    .secret(secret),
+    .data_out(ghash_out)
+  );
+
+  logic is_G_post_ghash_pipe;
+  logic data_post_ghash_pipe;
+  delay pipeline_is_G #(.DELAY(GHASH_DELAY), .WIDTH(1)) (.din(is_G_block), .dout(is_G_post_ghash_pipe));
+  delay pipeline_data_G #(.DELAY(GHASH_DELAY), .WIDTH(128)) (.din(intermediate_data), .dout(data_post_ghash_pipe));
+
+
+  // TODO: connect up the aes algorithm
   always_ff @(posedge clk) begin
     if (rst) begin
       // reset
@@ -42,5 +74,22 @@ module decryptor (
     end
   end
 endmodule
-`default_nettype wire
 
+// submodule of decryptor that keeps track of where we are in a NFFF...G string
+module decryptor_deserializer (
+input wire clk,
+input wire rst,
+
+input wire [127:0] up_data,
+input wire up_is_hash,
+
+input  wire  data_in_valid,
+
+output logic [127:0] data_out,
+output logic  [95:0] nonce_out;
+output logic  [31:0] counter_out;
+);
+
+endmodule
+
+`default_nettype wire

@@ -1,3 +1,4 @@
+`include "constants.svh"
 `default_nettype none
 module encrypt_siggen (
     input wire clk,
@@ -20,6 +21,8 @@ module encryptor (
 
     input wire [127:0] up_data,
     input wire up_tlast,
+
+    input wire [127:0] secret, // constant
 
     // EVERY MODULE NEEDS THESE FOUR WIRES!!!
     input  wire  up_valid,
@@ -48,8 +51,7 @@ module encryptor (
       .counter(gen_counter)
   );
 
-  // TODO: sconnect up siggten, the aes algorithm, and backpressure logic with
-  // the ghash
+  // TODO: sconnect up siggten, the aes algorithm, and the ghash
   always_ff @(posedge clk) begin
     if (rst) begin
       // reset
