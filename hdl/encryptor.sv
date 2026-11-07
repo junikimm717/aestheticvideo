@@ -46,7 +46,7 @@ module encryptor #(
   logic [ 31:0] gen_counter;
 
   encrypt_siggen #(
-    NUM_F_BLOCKS = NUM_F_BLOCKS
+    .NUM_F_BLOCKS(NUM_F_BLOCKS)
   ) generator (
     .clk(clk),
     .rst(rst),
@@ -95,13 +95,14 @@ module encryption_serializer #(
   serializer_state state;
 
   logic [127:0] buffer;
+  logic self_ready;
 
   always_ff @(posedge clk) begin
     is_hash <= 1'b0;
     if (rst) begin
       state <= IDLE;
       data <= '0;
-      ready <= 1'b1;
+      self_ready <= 1'b1;
       valid <= 1'b0;
       buffer <= '0;
     end else if (!valid | down_ready) begin
@@ -111,38 +112,38 @@ module encryption_serializer #(
             valid <= 1'b1;
             if (up_counter == '0) begin 
               state <= SEND_F0;
-              ready <= 1'b0;
+              self_ready <= 1'b0;
               buffer <= up_fin;
 
               data <= {up_nonce, 32'b0};
-            end else if (up_counter == (NUM_F_BLOCKS + 1)) begin 
+            end else if (up_counter == (NUM_F_BLOCKS - 1)) begin 
               state <= SEND_G;
-              ready <= 1'b0;
+              self_ready <= 1'b0;
               buffer <= up_ghash;
 
               data <= up_fin;
             end else begin 
               state <= IDLE;
-              ready <= 1'b1;
+              self_ready <= 1'b1;
 
               data <= up_fin;
             end
           end else begin 
-            ready <= 1'b1;
+            self_ready <= 1'b1;
             state <= IDLE;
             valid <= 1'b0; // nothing to send
           end
         end
         SEND_F0: begin 
           state <= IDLE;
-          ready <= 1'b1;
+          self_ready <= 1'b1;
 
           valid <= 1'b1;
           data <= buffer;
         end
         SEND_G: begin 
           state <= IDLE;
-          ready <= 1'b1;
+          self_ready <= 1'b1;
 
           valid <= 1'b1;
           data <= buffer;
@@ -151,6 +152,8 @@ module encryption_serializer #(
       endcase
     end
   end
+
+  assign ready = self_ready & down_ready;
 
 endmodule
 `default_nettype wire
