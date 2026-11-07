@@ -1,7 +1,6 @@
-`include "constants.svh"
 `default_nettype none
 module encrypt_siggen #(
-  NUM_F_BLOCKS = 80,
+  NUM_F_BLOCKS = 80
 ) (
     input wire clk,
     input wire rst,
@@ -18,7 +17,7 @@ endmodule
 
 
 module encryptor #(
-  NUM_F_BLOCKS = 80,
+  NUM_F_BLOCKS = 80
 ) (
     input wire clk,
     input wire rst,
@@ -67,7 +66,7 @@ endmodule
 
 // this is another axi module that eats the signals from the encryptor.
 module encryption_serializer #(
-  NUM_F_BLOCKS = 80,
+  NUM_F_BLOCKS = 80
 ) (
     input wire clk,
     input wire rst,

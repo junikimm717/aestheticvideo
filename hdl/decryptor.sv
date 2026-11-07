@@ -1,9 +1,10 @@
-`include "constants.svh"
 `default_nettype none
 
 // the entire decryptor is one axi module (unlike the encryptor!)
-module decryptor #(
-  NUM_F_BLOCKS = 80,
+module decryptor 
+  import constants::*;
+#(
+  NUM_F_BLOCKS = 80
 )(
   input wire clk,
   input wire rst,
@@ -23,7 +24,7 @@ module decryptor #(
   output logic [127:0] data_out,
   output logic tlast,
   output logic out_is_G_block,
-  output logic out_ghash_correct,
+  output logic out_ghash_correct
   );
 
   logic [127:0] intermediate_data;
@@ -63,8 +64,16 @@ module decryptor #(
 
   logic         is_G_post_ghash_pipe;
   logic [127:0] data_post_ghash_pipe;
-  delay pipeline_is_G #(.DELAY(GHASH_DELAY), .WIDTH(1)) (.din(is_G_block), .dout(is_G_post_ghash_pipe));
-  delay pipeline_data_G #(.DELAY(GHASH_DELAY), .WIDTH(128)) (.din(intermediate_data), .dout(data_post_ghash_pipe));
+  delay #(
+    .DELAY(GHASH_DELAY), .WIDTH(1)
+  ) pipeline_is_G (
+    .din(is_G_block), .dout(is_G_post_ghash_pipe)
+  );
+  delay #(
+    .DELAY(GHASH_DELAY), .WIDTH(128)
+  ) pipeline_data_G (
+    .din(intermediate_data), .dout(data_post_ghash_pipe)
+  );
 
   logic ghash_correct;
   assign ghash_correct = (data_post_ghash_pipe == ghash_out);
@@ -85,23 +94,23 @@ endmodule
 
 // submodule of decryptor that keeps track of where we are in a NFFF...G string
 module decryptor_deserializer (
-input wire clk,
-input wire rst,
+  input wire clk,
+  input wire rst,
 
-input wire [127:0] up_data,
-input wire up_is_hash,
+  input wire [127:0] up_data,
+  input wire up_is_hash,
 
-input  wire  data_in_valid,
+  input  wire  data_in_valid,
 
-output logic [127:0] data_out,
-output logic  [95:0] nonce_out;
-output logic  [31:0] counter_out;
+  output logic [127:0] data_out,
+  output logic  [95:0] nonce_out,
+  output logic  [31:0] counter_out
 );
 
 endmodule
 
 module decryptor_stager #(
-  NUM_F_BLOCKS = 80,
+  NUM_F_BLOCKS = 80
 ) (
   input wire clk,
   input wire rst,
@@ -118,7 +127,7 @@ module decryptor_stager #(
   output logic valid,
 
   output logic [127:0] data_out,
-  output logic [23:0] memrequest_addr // may needc to change
+  output logic [23:0] memrequest_addr // may need to change
 );
 
 endmodule
