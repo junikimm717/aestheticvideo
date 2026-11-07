@@ -10,21 +10,15 @@ from cocotb.triggers import Timer, ClockCycles, RisingEdge, FallingEdge, ReadOnl
 from cocotb.utils import get_sim_time as gst
 from cocotb_tools.runner import get_runner
 from random import getrandbits
-from utils import reset
+from utils import reset, ghash, reverse_bits
 
 from Crypto.Cipher import AES
 from Crypto.Random import get_random_bytes
 
 test_file = os.path.basename(__file__).replace(".py","")
 
-def get_tag(key: bytes, plaintext: bytes) -> bytes:
-    nonce = get_random_bytes(12)
-    cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
-    ciphertext, tag = cipher.encrypt_and_digest(plaintext)
-    return tag
-
 @cocotb.test()
-async def test_tmds(dut):
+async def test_ghash(dut):
     cocotb.start_soon(Clock(dut.clk, 10, units="ns").start())
     # set all inputs to 0
     await reset(dut.rst, dut.clk)
@@ -33,32 +27,29 @@ async def test_tmds(dut):
     assert dut.data_out.value == 0
     await ClockCycles(dut.clk, 1)
 
-    data = [get_random_bytes(16) for _ in range(10)]
+    data = [int.from_bytes(get_random_bytes(16), byteorder='big') for _ in range(10)]
     key = get_random_bytes(16)
-    key = bytes(16)
-    dut.secret.value = int.from_bytes(key, byteorder='big')
+    key = int.from_bytes(key, byteorder='big')
+    dut.secret.value = reverse_bits(key, 128)
 
-    dut.data_in.value = int.from_bytes(d, byteorder='big')
-    dut.data_in_valid.value = 1
-
-    cur_data = bytes(0)
     for i, d in enumerate(data):
         await ClockCycles(dut.clk, 3)
         print('iter', i)
-        cur_data += int.to_bytes(1)
-        exp = get_tag(key, cur_data) 
-        print(exp)
-        print(d)
-        dut.data_in.value = int.from_bytes(d, byteorder='big')
-        dut.data_in_valid.value = 1
-        async def cb():
-            await ClockCycles(dut.clk, 2)
-            await ReadOnly()
-            assert dut.data_out.value.to_bytes(byteorder='big') == exp
-        cocotb.start_soon(cb())
-        await ClockCycles(dut.clk, 1)
-        dut.data_in.valid = 0
 
+        dut.data_in.value = d
+        dut.data_in_valid.value = 1
+        await ClockCycles(dut.clk, 1)
+        dut.data_in_valid.value = 0
+
+        async def cb(i):
+            await ClockCycles(dut.clk, 1)
+            await ReadOnly()
+            exp = reverse_bits(ghash(data[:i+1], key), 128)
+            print('expected', exp)
+            assert dut.data_out.value == exp
+        cocotb.start_soon(cb(i))
+
+    await ClockCycles(dut.clk, 4)
     # should freeze if enable is low
 
 
