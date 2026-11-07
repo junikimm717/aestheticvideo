@@ -3,7 +3,7 @@
 
 // the entire decryptor is one axi module (unlike the encryptor!)
 module decryptor #(
-  NUM_F_BLOCKS = 5,
+  NUM_F_BLOCKS = 80,
 )(
   input wire clk,
   input wire rst,
@@ -43,7 +43,7 @@ module decryptor #(
   // combinationally assign helper valid wires
   logic is_G_block;
   logic is_F_block;
-  assign is_G_block = (current_counter == (NUM_F_BLOCKS - 1));
+  assign is_G_block = (current_counter == (NUM_F_BLOCKS + 1)); 
   assign is_F_block = (current_counter > 0) && (!is_G_block);
 
   // ghash on NFFF...F but NOT the last G
