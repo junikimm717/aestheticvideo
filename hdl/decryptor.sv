@@ -22,6 +22,8 @@ module decryptor #(
 
   output logic [127:0] data_out,
   output logic tlast,
+  output logic out_is_G_block,
+  output logic out_ghash_correct,
   );
 
   logic [127:0] intermediate_data;
@@ -67,8 +69,9 @@ module decryptor #(
   logic ghash_correct;
   assign ghash_correct = (data_post_ghash_pipe == ghash_out);
 
-  //TODO: wire this to readout
-
+  //TODO: we may need to add additional pipelines
+  assign out_is_G_block = is_G_post_ghash_pipe;
+  assign out_ghash_correct = ghash_correct;
 
   // TODO: connect up the aes algorithm
   always_ff @(posedge clk) begin
@@ -93,6 +96,29 @@ input  wire  data_in_valid,
 output logic [127:0] data_out,
 output logic  [95:0] nonce_out;
 output logic  [31:0] counter_out;
+);
+
+endmodule
+
+module decryptor_stager #(
+  NUM_F_BLOCKS = 80,
+) (
+  input wire clk,
+  input wire rst,
+
+  input wire [127:0] up_data,
+  input wire up_tlast,
+  input wire up_is_G_block,
+  input wire up_ghash_correct,
+
+  // EVERY MODULE NEEDS THESE FOUR WIRES!!!
+  input  wire  up_valid,
+  input  wire  down_ready,
+  output logic ready,
+  output logic valid,
+
+  output logic [127:0] data_out,
+  output logic [23:0] memrequest_addr // may needc to change
 );
 
 endmodule
