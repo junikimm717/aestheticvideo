@@ -52,6 +52,34 @@ async def test_ghash(dut):
     await ClockCycles(dut.clk, 4)
     # should freeze if enable is low
 
+    await reset(dut.rst, dut.clk)
+
+    data = [int.from_bytes(get_random_bytes(16), byteorder='big') for _ in range(10)]
+    key = get_random_bytes(16)
+    key = int.from_bytes(key, byteorder='big')
+    dut.secret.value = reverse_bits(key, 128)
+
+    for i, d in enumerate(data):
+        await ClockCycles(dut.clk, 3)
+        print('iter', i)
+
+        dut.data_in.value = d
+        dut.data_in_valid.value = 1
+        dut.en.value = 0 # pull low
+        await ClockCycles(dut.clk, 1)
+        dut.en.value = 1 # pull low
+        await ClockCycles(dut.clk, 1)
+        dut.data_in_valid.value = 0
+
+        async def cb(i):
+            await ClockCycles(dut.clk, 1)
+            await ReadOnly()
+            exp = reverse_bits(ghash(data[:i+1], key), 128)
+            print('expected', exp)
+            assert dut.data_out.value == exp
+        cocotb.start_soon(cb(i))
+
+    await ClockCycles(dut.clk, 4)
 
 def test_runner():
     """Simulate the counter using the Python runner."""
