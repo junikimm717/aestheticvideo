@@ -1,0 +1,17 @@
+certifi==2026.7.22
+charset-normalizer==3.5.1
+cocotb==2.1.0
+find_libpython==0.5.1
+idna==3.19
+iniconfig==2.3.0
+lab_bc_client @ git+https://github.com/jodalyst/lab_bc_client@0e0cfc2cd1dc8fdaee7ec93e148768a5001c1056
+numpy==2.5.4
+packaging==26.3
+pillow==12.3.0
+pluggy==1.6.0
+pycryptodome==4.3.0
+Pygments==2.21.0
+pyserial==3.5
+pytest==9.1.1
+requests==2.34.2
+urllib3==2.7.0
