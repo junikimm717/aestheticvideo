@@ -16,40 +16,50 @@ module aes(
 );
 endmodule
 
-// implements multiplication on Galois finite field 
-// of 2^128 elements
-module multiply(
-  input wire   [127:0] X,
-  input wire   [127:0] Y,
-  output logic [127:0] out
+// implements multiplication on Galois finite field of 2^128 elements
+// note that ALL POLYNOMIALS ARE LITTLE ENDIAN
+// which means that the TOP X[127] and Y[127] actually correspond 
+// to the x^0 coefficient, and the BOTTOM X[0] and Y[0] correspond 
+// to the x^127 coefficient
+// for instance, the default poly is x^128 + x^7 + x^2 + x + 1
+// of course, the x^128 is implicit. the actual polynomial 
+// is technically R || 1 (see spec)
+module multiply #(
+  WIDTH = 128,
+  POLY = (128'b1110_0001) << 120
+)(
+  input wire   [WIDTH-1:0] X,
+  input wire   [WIDTH-1:0] Y,
+  output logic [WIDTH-1:0] out
 );
 
-  logic [127:0] Z [128:0];
-  logic [127:0] V [127:0];
+  logic [WIDTH-1:0] Z [WIDTH:0];
+  logic [WIDTH-1:0] V [WIDTH-1:0];
 
-  logic [127:0] R = (128'b1110_0001) << 120;
+  logic [WIDTH-1:0] R;
+  assign R = POLY;
 
   genvar i;
 
-  assign Z[0] = 128'b0;
+  assign Z[0] = '0;
   generate
-    for (i=0; i<128; i+=1) begin 
-      assign Z[i+1] = X[i] ? Z[i] ^ V[i] : Z[i];
+    for (i=0; i<WIDTH; i+=1) begin 
+      assign Z[i+1] = X[WIDTH-1-i] ? Z[i] ^ V[i] : Z[i];
     end
   endgenerate
 
   assign V[0] = Y;
   generate
-    for (i=0; i<127; i+=1) begin 
+    for (i=0; i<WIDTH-1; i+=1) begin 
       logic lsb;
-      logic [127:0] shifted;
+      logic [WIDTH-1:0] shifted;
       assign shifted = V[i] >> 1;
       assign lsb = V[i][0];
       assign V[i+1] = lsb ? shifted ^ R : shifted;
     end
   endgenerate
 
-  assign out = Z[128];
+  assign out = Z[WIDTH];
 
 endmodule
 
