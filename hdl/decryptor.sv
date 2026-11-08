@@ -52,7 +52,7 @@ module decryptor
   // ghash on NFFF...F but NOT the last G
   logic [127:0] ghash_out;
 
-  ghash validator (
+  ghasher validator (
       .clk(clk),
       .rst(rst),
       .en(down_ready),

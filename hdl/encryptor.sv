@@ -166,7 +166,7 @@ module encryptor
       .dout(nonce_hash)
   );
 
-  ghash hash (
+  ghasher hash (
       .clk(clk),
       .rst(rst),
       .en(en),

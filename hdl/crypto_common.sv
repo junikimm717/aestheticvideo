@@ -235,7 +235,7 @@ module multiply #(
 
 endmodule
 
-module ghash (
+module ghasher (
     input wire clk,
     input wire rst,
     input wire en,

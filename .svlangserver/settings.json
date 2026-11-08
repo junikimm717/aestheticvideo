@@ -1,6 +1,6 @@
 {
   "systemverilog": {
-    "launchConfiguration": "verilator --sv --lint-only --Wall",
+    "launchConfiguration": "verilator --sv --lint-only --Wall /workspace/hdl/constants.sv -v /workspace/hdl/utils.sv -v /workspace/hdl/crypto_common.sv -v /workspace/hdl/evt_counter.sv",
     "excludeIndexing": ["**/sim_build/**", "**/obj/**", "**/.venv/**", "**/venv/**", "**/dist/**"]
   }
 }
