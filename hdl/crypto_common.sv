@@ -14,6 +14,144 @@ module aes(
   output logic [127:0] encrypted_out,
   output logic encrypted_out_valid
 );
+
+  localparam logic [79:0] RCON = 80'h01020408102040801b36;
+
+  logic [10:0][127:0] state;
+  logic [9:0][127:0]  round_key;
+  logic [9:0][127:0]  data;
+  logic [10:0]        valid;
+
+  logic [10:1][127:0] key_next;
+  logic [10:1][127:0] round_out;
+
+  generate
+    for (genvar i = 1; i <= 10; i++) begin : rounds
+      aes_key_expand #(
+        .RCON(RCON[87 - 8*i -: 8])
+      ) expand (
+        .key(round_key[i-1]), .next_key(key_next[i])
+      );
+      aes_round #(
+        .LAST(i == 10)
+      ) round (
+        .state(state[i-1]), .round_key(key_next[i]), .out(round_out[i])
+      );
+    end
+  endgenerate
+
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      valid <= '0;
+    end else if (en) begin
+      state[0]     <= {nonce, counter} ^ secret;
+      round_key[0] <= secret;
+      data[0]      <= data_in;
+      valid        <= {valid[9:0], data_in_valid};
+      for (int i = 1; i < 10; i++) begin
+        state[i]     <= round_out[i];
+        round_key[i] <= key_next[i];
+        data[i]      <= data[i-1];
+      end
+      state[10] <= round_out[10] ^ data[9];
+    end
+  end
+
+  assign encrypted_out = state[10];
+  assign encrypted_out_valid = valid[10];
+
+endmodule
+
+module aes_sbox (
+  input wire   [7:0] x,
+  output logic [7:0] y
+);
+  // lookup table LMAO (see utils.py) I ain't implementing the verilog for this.
+  localparam logic [2047:0] SBOX = {
+    256'h637c777bf26b6fc53001672bfed7ab76ca82c97dfa5947f0add4a2af9ca472c0,
+    256'hb7fd9326363ff7cc34a5e5f171d8311504c723c31896059a071280e2eb27b275,
+    256'h09832c1a1b6e5aa0523bd6b329e32f8453d100ed20fcb15b6acbbe394a4c58cf,
+    256'hd0efaafb434d338545f9027f503c9fa851a3408f929d38f5bcb6da2110fff3d2,
+    256'hcd0c13ec5f974417c4a77e3d645d197360814fdc222a908846eeb814de5e0bdb,
+    256'he0323a0a4906245cc2d3ac629195e479e7c8376d8dd54ea96c56f4ea657aae08,
+    256'hba78252e1ca6b4c6e8dd741f4bbd8b8a703eb5664803f60e613557b986c11d9e,
+    256'he1f8981169d98e949b1e87e9ce5528df8ca1890dbfe6426841992d0fb054bb16
+  };
+  assign y = SBOX[2047 - 8*x -: 8];
+endmodule
+
+module aes_round #(
+  LAST = 0
+)(
+  input wire   [127:0] state,
+  input wire   [127:0] round_key,
+  output logic [127:0] out
+);
+  logic [127:0] subbed;
+  logic [127:0] shifted;
+  logic [127:0] mixed;
+
+  genvar i, r, c;
+  generate
+    for (i = 0; i < 16; i += 1) begin : sub
+      // generate the sbox values.
+      aes_sbox sbox (.x(state[127 - 8*i -: 8]), .y(subbed[127 - 8*i -: 8]));
+    end
+
+    // It's COLUMN FIRST!!!!!
+    for (r = 0; r < 4; r += 1) begin : shift_row
+      for (c = 0; c < 4; c += 1) begin : shift_col
+        assign shifted[127 - 8*(r + 4*c) -: 8] = subbed[127 - 8*(r + 4*((c + r) % 4)) -: 8];
+      end
+    end
+
+    /*
+      MIX_MATRIX = [
+          [2, 3, 1, 1],
+          [1, 2, 3, 1],
+          [1, 1, 2, 3],
+          [3, 1, 1, 2],
+      ]
+    */
+
+    for (c = 0; c < 4; c += 1) begin : mix
+      logic [7:0] a0, a1, a2, a3;
+      logic [7:0] x0, x1, x2, x3;
+      assign {a0, a1, a2, a3} = shifted[127 - 32*c -: 32];
+      assign x0 = {a0[6:0], 1'b0} ^ (a0[7] ? 8'h1b : 8'h00);
+      assign x1 = {a1[6:0], 1'b0} ^ (a1[7] ? 8'h1b : 8'h00);
+      assign x2 = {a2[6:0], 1'b0} ^ (a2[7] ? 8'h1b : 8'h00);
+      assign x3 = {a3[6:0], 1'b0} ^ (a3[7] ? 8'h1b : 8'h00);
+      assign mixed[127 - 32*c -: 32] = {
+        x0 ^ x1 ^ a1 ^ a2 ^ a3, // 2 3 1 1
+        a0 ^ x1 ^ x2 ^ a2 ^ a3, // 1 2 3 1
+        a0 ^ a1 ^ x2 ^ x3 ^ a3, // 1 1 2 3
+        x0 ^ a0 ^ a1 ^ a2 ^ x3  // 3 1 1 2
+      };
+    end
+  endgenerate
+
+  assign out = (LAST ? shifted : mixed) ^ round_key;
+endmodule
+
+module aes_key_expand #(
+  RCON = 8'h01
+)(
+  input wire   [127:0] key,
+  output logic [127:0] next_key
+);
+  logic [31:0] t;
+
+  aes_sbox s0 (.x(key[23:16]), .y(t[31:24]));
+  aes_sbox s1 (.x(key[15:8]),  .y(t[23:16]));
+  aes_sbox s2 (.x(key[7:0]),   .y(t[15:8]));
+  aes_sbox s3 (.x(key[31:24]), .y(t[7:0]));
+
+  // THIS WORKS BECAUSE THE ARRAY IS COLUMN-FIRST
+  assign next_key[127:96] = key[127:96] ^ t ^ {RCON, 24'b0};
+  assign next_key[95:64]  = key[95:64] ^ next_key[127:96];
+  assign next_key[63:32]  = key[63:32] ^ next_key[95:64];
+  assign next_key[31:0]   = key[31:0] ^ next_key[63:32];
 endmodule
 
 // implements multiplication on Galois finite field of 2^128 elements
