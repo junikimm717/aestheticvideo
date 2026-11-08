@@ -14,6 +14,7 @@ module decryptor
     input wire up_tlast,
 
     input wire [127:0] secret,  // constant
+    input wire [127:0] hash_secret,  // constant, this is AES(K, 0)
 
     // EVERY MODULE NEEDS THESE FOUR WIRES!!!
     input  wire  up_valid,
@@ -60,7 +61,7 @@ module decryptor
       .data_in(intermediate_data),
       .restart(current_counter == 0),  // the N block starts a new sequence
       .seed(128'b0),
-      .secret(secret),
+      .secret(hash_secret),
       .data_out(ghash_out)
   );
 
@@ -85,6 +86,8 @@ module decryptor
       .dout(data_post_ghash_pipe)
   );
 
+  // TODO: we need to implement the same tag xor system that we have in the
+  // encryptor!
   logic ghash_correct;
   assign ghash_correct = (data_post_ghash_pipe == ghash_out);
 
