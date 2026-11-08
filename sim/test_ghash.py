@@ -93,7 +93,7 @@ def test_runner():
     build_test_args = ["-Wall"]
     parameters = {}
     sys.path.append(str(proj_path / "sim"))
-    hdl_toplevel = "ghash"
+    hdl_toplevel = "ghasher"
     runner = get_runner(sim)
     runner.build(
         sources=sources,

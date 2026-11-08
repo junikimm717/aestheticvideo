@@ -288,7 +288,7 @@ module high_definition_frame_buffer (
 
 
   // screw it, does ghash come close to meeting timing
-  ghash ghash_mod (
+  ghasher ghash_mod (
     .clk(clk_output),
     .rst(sys_rst_pixel),
     .en(1'b1),
