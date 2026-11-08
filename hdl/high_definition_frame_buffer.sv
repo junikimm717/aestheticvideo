@@ -256,12 +256,15 @@ module high_definition_frame_buffer (
   logic [15:0] frame_buff_tdata;
   logic        frame_buff_tlast;
 
+  logic [127:0] temp;
+
   unstacker unstacker_inst (
       .clk(clk_output),
       .rst(sys_rst_pixel),
       .chunk_tvalid(display_axis_tvalid),
       .chunk_tready(unstacker_chunk_tready),
-      .chunk_tdata(display_axis_tdata),
+      // .chunk_tdata(display_axis_tdata),
+      .chunk_tdata(temp),
       .chunk_tlast(display_axis_tlast),
       .pixel_tvalid(frame_buff_tvalid),
       .pixel_tready(frame_buff_tready),
@@ -283,6 +286,17 @@ module high_definition_frame_buffer (
 
   assign frame_buff_dram = !in_window_hdmi ? 16'h0 : frame_buff_tvalid ? frame_buff_tdata : 16'h2277;
 
+
+  // screw it, does ghash come close to meeting timing
+  ghash ghash_mod (
+    .clk(clk_output),
+    .rst(sys_rst_pixel),
+    .en(1'b1),
+    .data_in_valid(1'b1),
+    .data_in(display_axis_tdata),
+    .secret(128'h1234_5678_9ABC_DEF0_0FED_CBA9_8765_4321),
+    .data_out(temp)
+  );
 endmodule
 
 `default_nettype wire

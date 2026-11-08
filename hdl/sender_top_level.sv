@@ -195,6 +195,8 @@ module sender_top_level(
     // 2. output connection to the HDMI output
     // 3. the wires that connect to our DRAM chip
 
+    logic [127:0] chunk_out_data;
+
     high_definition_frame_buffer highdef_fb(
         // Input data from camera/pixel reconstructor
         .clk_input      (clk_camera),
@@ -216,7 +218,7 @@ module sender_top_level(
         .chunk_in_tvalid (1'b0),
         .chunk_in_tlast  (1'b0),
         .chunk_in_tready (),
-        .chunk_out_tdata (), // TODO(sender)
+        .chunk_out_tdata (chunk_out_data), // TODO(sender)
         .chunk_out_tvalid(), // TODO(sender)
         .chunk_out_tlast (), // TODO(sender)
         .chunk_out_tready(1'b0), // TODO(sender)

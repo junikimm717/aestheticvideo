@@ -3,7 +3,7 @@ module delay #(
   WIDTH=8, DELAY=2
 ) (
   input  wire  [WIDTH-1:0] din,
-  output logic [WIDTH-1:0] dout,
+  output logic [WIDTH-1:0] dout
 );
 
 endmodule

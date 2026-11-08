@@ -10,37 +10,20 @@ from cocotb.triggers import Timer, ClockCycles, RisingEdge, FallingEdge, ReadOnl
 from cocotb.utils import get_sim_time as gst
 from cocotb_tools.runner import get_runner
 from random import getrandbits
+from utils import reset, reverse_bits
+
+
 test_file = os.path.basename(__file__).replace(".py","")
 
-async def reset(rst,clk):
-    """ Helper function to issue a reset signal to our module """
-    rst.value = 1
-    await ClockCycles(clk,3)
-    rst.value = 0
-    await ClockCycles(clk,2)
-
-def reverse_bits(n,size):
-    reversed_n = 0
-    for i in range(size):
-        reversed_n = (reversed_n << 1) | (n & 1)
-        n >>= 1
-    return reversed_n
-
 @cocotb.test()
-async def test_tmds(dut):
-    cocotb.start_soon(Clock(dut.clk, 10, units="ns").start())
-    # set all inputs to 0
-    data = 0xABCD_EF12
-    dut.rst.value = 1
-    await ClockCycles(dut.clk, 3)
-    dut.rst.value = 0
-    reversed = reverse_bits(data, 32)
-    dut.din_valid.value = 1
-    for i in range(32):
-        dut.din.value = reversed % 2
-        reversed >>= 1
-        await ClockCycles(dut.clk, 1)
-        print(dut.dout.value)
+async def test_multiply(dut):
+    # supposedly this is a standard test
+    dut.X.value = 0x1
+    dut.Y.value = reverse_bits(0x1, 128)
+
+    await Timer(10, 'ns')
+    await ReadOnly()
+    assert dut.out.value == 0x1
 
 
 
@@ -50,16 +33,11 @@ def test_runner():
     sim = os.getenv("SIM", "icarus")
     proj_path = Path(__file__).resolve().parent.parent
     sys.path.append(str(proj_path / "sim" / "model"))
-    sources = [proj_path / "hdl" / "crc32_mpeg2.sv"]
+    sources = [proj_path / "hdl" / "crypto_common.sv"]
     build_test_args = ["-Wall"]
-    """
-    parameters = {'ACTIVE_H_PIXELS': 5, 'ACTIVE_LINES':3,
-                  'H_BACK_PORCH':1,'H_SYNC_WIDTH':2, 'H_FRONT_PORCH':1,
-                  'V_FRONT_PORCH':1,'V_BACK_PORCH':1,'FPS':60, "V_SYNC_WIDTH":2} 
-    """
-    parameters = {}
+    parameters = {} 
     sys.path.append(str(proj_path / "sim"))
-    hdl_toplevel = "crc32_mpeg2"
+    hdl_toplevel = "multiply"
     runner = get_runner(sim)
     runner.build(
         sources=sources,
