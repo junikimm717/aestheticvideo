@@ -202,7 +202,7 @@ def test_runner():
     sim = os.getenv("SIM", "icarus")
     proj_path = Path(__file__).resolve().parent.parent
     sys.path.append(str(proj_path / "sim" / "model"))
-    sources = [proj_path / "hdl" / "encryptor.sv"]
+    sources = [proj_path / "hdl" / "constants.sv", proj_path / "hdl" / "encryptor.sv"]
     build_test_args = ["-Wall"]
     parameters = {'NUM_F_BLOCKS': 5} 
     sys.path.append(str(proj_path / "sim"))

@@ -1,6 +1,6 @@
 {
   "systemverilog": {
-    "launchConfiguration": "verilator --sv --lint-only --Wall -v hdmi_clk_wiz.v",
+    "launchConfiguration": "verilator --sv --lint-only --Wall",
     "excludeIndexing": ["**/sim_build/**", "**/obj/**", "**/.venv/**", "**/venv/**", "**/dist/**"]
   }
 }
