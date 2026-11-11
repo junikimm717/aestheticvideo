@@ -20,8 +20,8 @@ module spi_con
     );
 
 
-    localparam DATA_CYCLES = int'($ceil(DATA_CLK_PERIOD / 2));
-    localparam TOTAL_TRANSACTIONS = int'($ceil(DATA_WIDTH / NUM_COPI_WIRES));
+    localparam DATA_CYCLES = (DATA_CLK_PERIOD + 1) / 2;
+    localparam TOTAL_TRANSACTIONS = (DATA_WIDTH + NUM_COPI_WIRES - 1) / NUM_COPI_WIRES;
     localparam DATA_WIDTH_PADDED = NUM_COPI_WIRES * TOTAL_TRANSACTIONS;
     localparam COUNTER_WIDTH = $clog2(2*DATA_CYCLES+1);
     localparam LOG_TOTAL_TRANSACTIONS = $clog2(TOTAL_TRANSACTIONS+1);
@@ -92,37 +92,64 @@ module spi_per
 
     );
 
-    localparam TOTAL_TRANSACTIONS = int'($ceil(DATA_WIDTH / NUM_COPI_WIRES));
+    localparam TOTAL_TRANSACTIONS = (DATA_WIDTH + NUM_COPI_WIRES - 1) / NUM_COPI_WIRES;
     localparam LOG_TOTAL_TRANSACTIONS = $clog2(TOTAL_TRANSACTIONS+1);
+    localparam DATA_WIDTH_PADDED = NUM_COPI_WIRES * TOTAL_TRANSACTIONS;
+
+    typedef enum {IDLE, RECEIVING, SEND} receiver_state;
+    receiver_state state;
 
     logic [LOG_TOTAL_TRANSACTIONS-1:0] num_transactions;
     logic last_dclk;
-    logic my_ready;
+    logic [DATA_WIDTH_PADDED-1:0] data_out_padded;
 
-    assign ready = my_ready && down_ready;
+    assign ready = (state == IDLE) && down_ready;
 
     always_ff @(posedge clk) begin
-        if (rst || cs == 1) begin
-            data_out_valid <= 0;
-            data_out <= 0;
-            my_ready <= 1;
-            num_transactions <= 0;
-            last_dclk <= 0;
+        if (rst) begin
+            state <= IDLE;
         end else begin
-            last_dclk <= dclk;
-            my_ready <= 0; // should stop being ready until cs pulled back high by sender
-            if (dclk == 1 && last_dclk == 0) begin // rising edge
-                data_out <= {copi, data_out[DATA_WIDTH-1:NUM_COPI_WIRES]};
-                data_out_valid <= 0;
-                num_transactions <= num_transactions + 1;
-            end else if (dclk == 0 && last_dclk == 1) begin // falling edge
-                if (num_transactions == TOTAL_TRANSACTIONS) begin
-                    data_out_valid <= 1; // single-cycle high
-                    num_transactions <= 0;
+            case (state)
+                IDLE: begin
+                    data_out_valid <= 0;
+                    if (cs == 0) begin
+                        state <= RECEIVING;
+                        last_dclk <= dclk;
+                        if (dclk == 1) begin // first rising edge arrived in the same cycle as we saw cs low
+                            data_out_padded <= {copi, data_out_padded[DATA_WIDTH_PADDED-1:NUM_COPI_WIRES]};
+                            num_transactions <= 1;
+                        end else begin
+                            data_out_padded <= 0;
+                            num_transactions <= 0;
+                        end
+                    end else begin
+                        last_dclk <= 0;
+                        data_out_padded <= 0;
+                        num_transactions <= 0;
+                    end
                 end
-            end else begin
-                data_out_valid <= 0;
-            end
+                RECEIVING: begin
+                    last_dclk <= dclk;
+                    data_out_valid <= 0;
+                    if (dclk == 1 && last_dclk == 0) begin // rising edge
+                        if (cs == 0) begin
+                            data_out_padded <= {copi, data_out_padded[DATA_WIDTH_PADDED-1:NUM_COPI_WIRES]};
+                            num_transactions <= num_transactions + 1;
+                        end else begin
+                            state <= IDLE; // if cs is 1 in the middle of the transaction, just abort
+                        end
+                    end else if (dclk == 0 && last_dclk == 1) begin // falling edge
+                        if (num_transactions == TOTAL_TRANSACTIONS) begin // DOESN'T MATTER if cs is 1, we still have to complete this transaction
+                            state <= SEND;
+                        end
+                    end
+                end
+                SEND: begin
+                    data_out <= data_out_padded[DATA_WIDTH-1:0];
+                    data_out_valid <= 1;
+                    state <= IDLE;
+                end
+            endcase
         end
 
     end
