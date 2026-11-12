@@ -23,6 +23,8 @@ async def test_ghash(dut):
     # set all inputs to 0
     await reset(dut.rst, dut.clk)
     dut.en.value = 1
+    dut.restart.value = 0
+    dut.seed.value = 0
     await ReadOnly()
     assert dut.data_out.value == 0
     await ClockCycles(dut.clk, 1)
@@ -91,7 +93,7 @@ def test_runner():
     build_test_args = ["-Wall"]
     parameters = {}
     sys.path.append(str(proj_path / "sim"))
-    hdl_toplevel = "ghash"
+    hdl_toplevel = "ghasher"
     runner = get_runner(sim)
     runner.build(
         sources=sources,

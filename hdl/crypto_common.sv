@@ -1,25 +1,41 @@
 `default_nettype none
-module aes(
-  input wire clk,
-  input wire rst,
-  input wire en,
 
-  input wire data_in_valid,
-  input wire [127:0] data_in,
-  input wire [95:0] nonce,
-  input wire [31:0] counter,
+// get away with just doing a counter?
+module nonce_gen (
+    input wire clk,
+    input wire rst,
+    output logic [95:0] nonce
+);
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      nonce <= 0;
+    end else begin
+      nonce <= nonce + 96'd1;
+    end
+  end
+endmodule
 
-  input wire [127:0] secret,
+module aes (
+    input wire clk,
+    input wire rst,
+    input wire en,
 
-  output logic [127:0] encrypted_out,
-  output logic encrypted_out_valid
+    input wire data_in_valid,
+    input wire [127:0] data_in,
+    input wire [95:0] nonce,
+    input wire [31:0] counter,
+
+    input wire [127:0] secret,
+
+    output logic [127:0] encrypted_out,
+    output logic encrypted_out_valid
 );
 
   localparam logic [79:0] RCON = 80'h01020408102040801b36;
 
   logic [10:0][127:0] state;
-  logic [9:0][127:0]  round_key;
-  logic [9:0][127:0]  data;
+  logic [ 9:0][127:0] round_key;
+  logic [ 9:0][127:0] data;
   logic [10:0]        valid;
 
   logic [10:1][127:0] key_next;
@@ -28,14 +44,17 @@ module aes(
   generate
     for (genvar i = 1; i <= 10; i++) begin : rounds
       aes_key_expand #(
-        .RCON(RCON[87 - 8*i -: 8])
+          .RCON(RCON[87-8*i-:8])
       ) expand (
-        .key(round_key[i-1]), .next_key(key_next[i])
+          .key(round_key[i-1]),
+          .next_key(key_next[i])
       );
       aes_round #(
-        .LAST(i == 10)
+          .LAST(i == 10)
       ) round (
-        .state(state[i-1]), .round_key(key_next[i]), .out(round_out[i])
+          .state(state[i-1]),
+          .round_key(key_next[i]),
+          .out(round_out[i])
       );
     end
   endgenerate
@@ -63,8 +82,8 @@ module aes(
 endmodule
 
 module aes_sbox (
-  input wire   [7:0] x,
-  output logic [7:0] y
+    input  wire  [7:0] x,
+    output logic [7:0] y
 );
   // lookup table LMAO (see utils.py) I ain't implementing the verilog for this.
   localparam logic [2047:0] SBOX = {
@@ -77,15 +96,15 @@ module aes_sbox (
     256'hba78252e1ca6b4c6e8dd741f4bbd8b8a703eb5664803f60e613557b986c11d9e,
     256'he1f8981169d98e949b1e87e9ce5528df8ca1890dbfe6426841992d0fb054bb16
   };
-  assign y = SBOX[2047 - 8*x -: 8];
+  assign y = SBOX[2047-8*x-:8];
 endmodule
 
 module aes_round #(
-  LAST = 0
-)(
-  input wire   [127:0] state,
-  input wire   [127:0] round_key,
-  output logic [127:0] out
+    LAST = 0
+) (
+    input  wire  [127:0] state,
+    input  wire  [127:0] round_key,
+    output logic [127:0] out
 );
   logic [127:0] subbed;
   logic [127:0] shifted;
@@ -95,13 +114,16 @@ module aes_round #(
   generate
     for (i = 0; i < 16; i += 1) begin : sub
       // generate the sbox values.
-      aes_sbox sbox (.x(state[127 - 8*i -: 8]), .y(subbed[127 - 8*i -: 8]));
+      aes_sbox sbox (
+          .x(state[127-8*i-:8]),
+          .y(subbed[127-8*i-:8])
+      );
     end
 
     // It's COLUMN FIRST!!!!!
     for (r = 0; r < 4; r += 1) begin : shift_row
       for (c = 0; c < 4; c += 1) begin : shift_col
-        assign shifted[127 - 8*(r + 4*c) -: 8] = subbed[127 - 8*(r + 4*((c + r) % 4)) -: 8];
+        assign shifted[127-8*(r+4*c)-:8] = subbed[127-8*(r+4*((c+r)%4))-:8];
       end
     end
 
@@ -117,15 +139,15 @@ module aes_round #(
     for (c = 0; c < 4; c += 1) begin : mix
       logic [7:0] a0, a1, a2, a3;
       logic [7:0] x0, x1, x2, x3;
-      assign {a0, a1, a2, a3} = shifted[127 - 32*c -: 32];
+      assign {a0, a1, a2, a3} = shifted[127-32*c-:32];
       assign x0 = {a0[6:0], 1'b0} ^ (a0[7] ? 8'h1b : 8'h00);
       assign x1 = {a1[6:0], 1'b0} ^ (a1[7] ? 8'h1b : 8'h00);
       assign x2 = {a2[6:0], 1'b0} ^ (a2[7] ? 8'h1b : 8'h00);
       assign x3 = {a3[6:0], 1'b0} ^ (a3[7] ? 8'h1b : 8'h00);
-      assign mixed[127 - 32*c -: 32] = {
-        x0 ^ x1 ^ a1 ^ a2 ^ a3, // 2 3 1 1
-        a0 ^ x1 ^ x2 ^ a2 ^ a3, // 1 2 3 1
-        a0 ^ a1 ^ x2 ^ x3 ^ a3, // 1 1 2 3
+      assign mixed[127-32*c-:32] = {
+        x0 ^ x1 ^ a1 ^ a2 ^ a3,  // 2 3 1 1
+        a0 ^ x1 ^ x2 ^ a2 ^ a3,  // 1 2 3 1
+        a0 ^ a1 ^ x2 ^ x3 ^ a3,  // 1 1 2 3
         x0 ^ a0 ^ a1 ^ a2 ^ x3  // 3 1 1 2
       };
     end
@@ -135,17 +157,29 @@ module aes_round #(
 endmodule
 
 module aes_key_expand #(
-  RCON = 8'h01
-)(
-  input wire   [127:0] key,
-  output logic [127:0] next_key
+    RCON = 8'h01
+) (
+    input  wire  [127:0] key,
+    output logic [127:0] next_key
 );
   logic [31:0] t;
 
-  aes_sbox s0 (.x(key[23:16]), .y(t[31:24]));
-  aes_sbox s1 (.x(key[15:8]),  .y(t[23:16]));
-  aes_sbox s2 (.x(key[7:0]),   .y(t[15:8]));
-  aes_sbox s3 (.x(key[31:24]), .y(t[7:0]));
+  aes_sbox s0 (
+      .x(key[23:16]),
+      .y(t[31:24])
+  );
+  aes_sbox s1 (
+      .x(key[15:8]),
+      .y(t[23:16])
+  );
+  aes_sbox s2 (
+      .x(key[7:0]),
+      .y(t[15:8])
+  );
+  aes_sbox s3 (
+      .x(key[31:24]),
+      .y(t[7:0])
+  );
 
   // THIS WORKS BECAUSE THE ARRAY IS COLUMN-FIRST
   assign next_key[127:96] = key[127:96] ^ t ^ {RCON, 24'b0};
@@ -163,15 +197,15 @@ endmodule
 // of course, the x^128 is implicit. the actual polynomial 
 // is technically R || 1 (see spec)
 module multiply #(
-  WIDTH = 128,
-  POLY = (128'b1110_0001) << 120
-)(
-  input wire   [WIDTH-1:0] X,
-  input wire   [WIDTH-1:0] Y,
-  output logic [WIDTH-1:0] out
+    WIDTH = 128,
+    POLY  = (128'b1110_0001) << 120
+) (
+    input  wire  [WIDTH-1:0] X,
+    input  wire  [WIDTH-1:0] Y,
+    output logic [WIDTH-1:0] out
 );
 
-  logic [WIDTH-1:0] Z [WIDTH:0];
+  logic [WIDTH-1:0] Z [  WIDTH:0];
   logic [WIDTH-1:0] V [WIDTH-1:0];
 
   logic [WIDTH-1:0] R;
@@ -181,14 +215,14 @@ module multiply #(
 
   assign Z[0] = '0;
   generate
-    for (i=0; i<WIDTH; i+=1) begin 
+    for (i = 0; i < WIDTH; i += 1) begin
       assign Z[i+1] = X[WIDTH-1-i] ? Z[i] ^ V[i] : Z[i];
     end
   endgenerate
 
   assign V[0] = Y;
   generate
-    for (i=0; i<WIDTH-1; i+=1) begin 
+    for (i = 0; i < WIDTH - 1; i += 1) begin
       logic lsb;
       logic [WIDTH-1:0] shifted;
       assign shifted = V[i] >> 1;
@@ -201,29 +235,38 @@ module multiply #(
 
 endmodule
 
-module ghash(
-  input wire clk,
-  input wire rst,
-  input wire en,
+module ghasher (
+    input wire clk,
+    input wire rst,
+    input wire en,
 
-  input wire data_in_valid,
-  input wire [127:0] data_in,
+    input wire data_in_valid,
+    input wire [127:0] data_in,
 
-  input wire [127:0] secret,
+    // On the first block of a sequence, hash from seed instead of data_out.
+    input wire restart,
+    input wire [127:0] seed,
 
-  output logic [127:0] data_out
+    input wire [127:0] secret,
+
+    output logic [127:0] data_out,
+    output logic data_out_valid
 );
 
   logic [127:0] mul_out;
   multiply mul (
-    .X(data_out ^ data_in), .Y(secret), .out(mul_out)
+      .X  ((restart ? seed : data_out) ^ data_in),
+      .Y  (secret),
+      .out(mul_out)
   );
 
-  always_ff @(posedge clk) begin 
-    if (rst) begin 
+  always_ff @(posedge clk) begin
+    if (rst) begin
       data_out <= '0;
-    end else if (en) begin 
-      if (data_in_valid) begin 
+      data_out_valid <= 1'b0;
+    end else if (en) begin
+      data_out_valid <= data_in_valid;
+      if (data_in_valid) begin
         data_out <= mul_out;
       end
     end
