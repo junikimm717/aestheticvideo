@@ -28,16 +28,19 @@ async def test_encryption_serializer(dut):
     dut.up_valid.value = 1
     dut.down_ready.value = 1
     dut.up_fin.value = 0x10
+    dut.up_tlast.value = 1
     dut.up_ghash.value = 0xDEADBEEF
     dut.up_nonce.value = 0x1234
     dut.up_counter.value = 0
 
     await ClockCycles(dut.clk, 1)
     dut.up_fin.value = 0x20
+    dut.up_tlast.value = 0
     dut.up_counter.value = 1
     await ReadOnly()
     assert dut.ready.value == 0
     assert dut.data.value == 0x1234 << 32
+    assert dut.tlast.value == 0
     assert dut.valid.value == 1
     assert dut.is_hash.value == 0
 
@@ -45,26 +48,31 @@ async def test_encryption_serializer(dut):
     await ReadOnly()
     assert dut.ready.value == 1
     assert dut.data.value == 0x10
+    assert dut.tlast.value == 1
     assert dut.valid.value == 1
     assert dut.is_hash.value == 0
 
     await ClockCycles(dut.clk, 1)
     dut.up_fin.value = 0x30
+    dut.up_tlast.value = 1
     dut.up_counter.value = 2
     await ReadOnly()
     assert dut.ready.value == 1
     assert dut.data.value == 0x20
+    assert dut.tlast.value == 0
     assert dut.valid.value == 1
     assert dut.is_hash.value == 0
 
     # if downstream is not ready, we stall
     await ClockCycles(dut.clk, 1)
     dut.up_fin.value = 0x40
+    dut.up_tlast.value = 0
     dut.up_counter.value = 3
     dut.down_ready.value = 0
     await ReadOnly()
     assert dut.ready.value == 0
     assert dut.data.value == 0x30
+    assert dut.tlast.value == 1
     assert dut.valid.value == 1
     assert dut.is_hash.value == 0
 
@@ -74,6 +82,7 @@ async def test_encryption_serializer(dut):
     await ReadOnly()
     assert dut.ready.value == 1
     assert dut.data.value == 0x30
+    assert dut.tlast.value == 1
     assert dut.valid.value == 1
     assert dut.is_hash.value == 0
 
@@ -85,21 +94,25 @@ async def test_encryption_serializer(dut):
     # don't take in invalid data
     await ClockCycles(dut.clk, 1)
     dut.up_fin.value = 0x50
+    dut.up_tlast.value = 1
     dut.up_counter.value = 4
     dut.up_valid.value = 1
     await ReadOnly()
     assert dut.ready.value == 1
     assert dut.data.value == 0x40
+    assert dut.tlast.value == 0
     assert dut.valid.value == 1
     assert dut.is_hash.value == 0
 
     await ClockCycles(dut.clk, 1)
     dut.up_fin.value = 0x10
+    dut.up_tlast.value = 0
     dut.up_counter.value = 0
     dut.up_valid.value = 1
     await ReadOnly()
     assert dut.ready.value == 0
     assert dut.data.value == 0x50
+    assert dut.tlast.value == 1
     assert dut.valid.value == 1
     assert dut.is_hash.value == 0
 
@@ -107,6 +120,7 @@ async def test_encryption_serializer(dut):
     await ReadOnly()
     assert dut.ready.value == 1
     assert dut.data.value == 0xDEADBEEF
+    assert dut.tlast.value == 0
     assert dut.valid.value == 1
     assert dut.is_hash.value == 1
 
@@ -114,10 +128,12 @@ async def test_encryption_serializer(dut):
     # second round!
     await ClockCycles(dut.clk, 1)
     dut.up_fin.value = 0x20
+    dut.up_tlast.value = 1
     dut.up_counter.value = 1
     await ReadOnly()
     assert dut.ready.value == 0
     assert dut.data.value == 0x1234 << 32
+    assert dut.tlast.value == 0
     assert dut.valid.value == 1
     assert dut.is_hash.value == 0
 
@@ -125,26 +141,31 @@ async def test_encryption_serializer(dut):
     await ReadOnly()
     assert dut.ready.value == 1
     assert dut.data.value == 0x10
+    assert dut.tlast.value == 0
     assert dut.valid.value == 1
     assert dut.is_hash.value == 0
 
     await ClockCycles(dut.clk, 1)
     dut.up_fin.value = 0x30
+    dut.up_tlast.value = 0
     dut.up_counter.value = 2
     await ReadOnly()
     assert dut.ready.value == 1
     assert dut.data.value == 0x20
+    assert dut.tlast.value == 1
     assert dut.valid.value == 1
     assert dut.is_hash.value == 0
 
     # if downstream is not ready, we stall
     await ClockCycles(dut.clk, 1)
     dut.up_fin.value = 0x40
+    dut.up_tlast.value = 1
     dut.up_counter.value = 3
     dut.down_ready.value = 0
     await ReadOnly()
     assert dut.ready.value == 0
     assert dut.data.value == 0x30
+    assert dut.tlast.value == 0
     assert dut.valid.value == 1
     assert dut.is_hash.value == 0
 
@@ -154,6 +175,7 @@ async def test_encryption_serializer(dut):
     await ReadOnly()
     assert dut.ready.value == 1
     assert dut.data.value == 0x30
+    assert dut.tlast.value == 0
     assert dut.valid.value == 1
     assert dut.is_hash.value == 0
 
@@ -165,21 +187,25 @@ async def test_encryption_serializer(dut):
     # don't take in invalid data
     await ClockCycles(dut.clk, 1)
     dut.up_fin.value = 0x50
+    dut.up_tlast.value = 0
     dut.up_counter.value = 4
     dut.up_valid.value = 1
     await ReadOnly()
     assert dut.ready.value == 1
     assert dut.data.value == 0x40
+    assert dut.tlast.value == 1
     assert dut.valid.value == 1
     assert dut.is_hash.value == 0
 
     await ClockCycles(dut.clk, 1)
     dut.up_fin.value = 0x00
+    dut.up_tlast.value = 0
     dut.up_counter.value = 0
     dut.up_valid.value = 1
     await ReadOnly()
     assert dut.ready.value == 0
     assert dut.data.value == 0x50
+    assert dut.tlast.value == 0
     assert dut.valid.value == 1
     assert dut.is_hash.value == 0
 
@@ -187,6 +213,7 @@ async def test_encryption_serializer(dut):
     await ReadOnly()
     assert dut.ready.value == 1
     assert dut.data.value == 0xDEADBEEF
+    assert dut.tlast.value == 0
     assert dut.valid.value == 1
     assert dut.is_hash.value == 1
 

@@ -43,6 +43,7 @@ obj/
 
 .DS_Store
 
+secret.mem
 sim_build/
 .nvim/
 
