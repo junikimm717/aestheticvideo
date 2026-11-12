@@ -31,6 +31,7 @@ module decryptor
   logic [127:0] intermediate_data;
   logic [ 95:0] current_nonce;
   logic [ 31:0] current_counter;
+  logic         deserial_valid;
 
   decryptor_deserializer deserial (
       .clk(clk),
@@ -41,14 +42,15 @@ module decryptor
 
       .data_out(intermediate_data),
       .nonce_out(current_nonce),
-      .counter_out(current_counter)
+      .counter_out(current_counter),
+      .data_out_valid(deserial_valid)
   );
 
   // combinationally assign helper valid wires
   logic is_G_block;
   logic is_F_block;
-  assign is_G_block = (current_counter == (NUM_F_BLOCKS + 1));
-  assign is_F_block = (current_counter > 0) && (!is_G_block);
+  assign is_G_block = (current_counter == (NUM_F_BLOCKS + 1)) && data_out_valid;
+  assign is_F_block = (current_counter > 0) && (!is_G_block) && data_out_valid;
 
   // ghash on NFFF...F but NOT the last G
   logic [127:0] ghash_out;
@@ -106,43 +108,80 @@ module decryptor
 endmodule
 
 // submodule of decryptor that keeps track of where we are in a NFFF...G string
-module decryptor_deserializer (
-    input wire clk,
-    input wire rst,
+module decryptor_deserializer #(
+  NUM_F_BLOCKS = 80
+) (
+  input wire clk,
+  input wire rst,
+  input wire en,
 
-    input wire [127:0] up_data,
-    input wire up_is_hash,
+  input wire [127:0] up_data,
+  input wire up_is_hash,
 
-    input wire data_in_valid,
+  input wire data_in_valid,
 
-    output logic [127:0] data_out,
-    output logic [ 95:0] nonce_out,
-    output logic [ 31:0] counter_out
+  output logic [127:0] data_out,
+  output logic [ 95:0] nonce_out,
+  output logic [ 31:0] counter_out,
+  output logic         data_out_valid
 );
+
+  evt_counter_32 #(
+      .MAX_COUNT(NUM_F_BLOCKS)
+  ) cntr (
+      .clk  (clk),
+      .rst  (rst),
+      .evt  (data_in_valid && en && !inserting_mask),
+      .count(block_count)
+  );
+
+  logic last_is_hash;
+
+  always_ff (posedge clk) begin 
+    last_is_hash <= up_is_hash;
+    if (rst) begin 
+      data_out <= '0;
+      nonce_out <= '0;
+      counter_out <= '0;
+      data_out_valid <= '0;
+    end else if (en) begin 
+      data_out_valid <= 1'b0;
+      if (data_in_valid) begin 
+        data_out_valid <= 1'b1;
+        data_out <= up_data;
+        if (last_is_hash) begin // we are receiving a new row
+          counter_out <= '0;
+          nonce_out <= up_data[127:32];
+        end else begin 
+          counter_out <= counter_out + 1;
+        end
+      end
+    end
+  end
 
 endmodule
 
 module decryptor_stager #(
     NUM_F_BLOCKS = 80
 ) (
-    input wire clk,
-    input wire rst,
+  input wire clk,
+  input wire rst,
 
-    input wire [127:0] up_data,
-    input wire up_tlast,
-    input wire up_is_G_block,
-    input wire up_ghash_correct,
+  input wire [127:0] up_data,
+  input wire up_tlast,
+  input wire up_is_G_block,
+  input wire up_ghash_correct,
 
-    // EVERY MODULE NEEDS THESE FOUR WIRES!!!
-    input  wire  up_valid,
-    input  wire  down_ready,
-    output logic ready,
-    output logic valid,
+  // EVERY MODULE NEEDS THESE FOUR WIRES!!!
+  input  wire  up_valid,
+  input  wire  down_ready,
+  output logic ready,
+  output logic valid,
 
-    output logic [127:0] data_out,
-    output logic [ 23:0] memrequest_addr  // may need to change
-);
+  output logic [127:0] data_out,
+  output logic [ 23:0] memrequest_addr  // may need to change
+  );
 
-endmodule
+  endmodule
 
-`default_nettype wire
+  `default_nettype wire
