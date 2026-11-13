@@ -263,7 +263,7 @@ module encryption_serializer #(
       valid <= 1'b0;
       buffer <= '0;
       buffer_tlast <= 1'b0;
-    end else if (!valid | down_ready) begin
+    end else if (en) begin
       is_hash <= 1'b0;
       tlast <= 1'b0;
       case (state)
