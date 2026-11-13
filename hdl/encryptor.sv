@@ -249,6 +249,8 @@ module encryption_serializer #(
   logic [127:0] buffer;
   logic buffer_tlast;
   logic self_ready;
+  logic en;
+  assign en = !valid | down_ready;
 
   logic en;
   assign en = !valid | down_ready;
@@ -317,7 +319,7 @@ module encryption_serializer #(
     end
   end
 
-  assign ready = self_ready && en;
+  assign ready = self_ready & en;
 
 endmodule
 `default_nettype wire
