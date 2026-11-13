@@ -227,8 +227,7 @@ module encryption_serializer #(
     input wire [127:0] up_ghash,
     input wire [ 95:0] up_nonce,
     input wire [ 31:0] up_counter,
-    // TODO: what are we doing about the tlast logic?
-    // input wire up_tlast,
+    input wire up_tlast,
 
     // EVERY MODULE NEEDS THESE FOUR WIRES!!!
     input  wire  up_valid,
@@ -237,8 +236,8 @@ module encryption_serializer #(
     output logic valid,
 
     output logic [127:0] data,
-    output logic is_hash
-    // output logic tlast
+    output logic is_hash,
+    output logic tlast
 );
   typedef enum {
     IDLE,
@@ -248,18 +247,25 @@ module encryption_serializer #(
   serializer_state state;
 
   logic [127:0] buffer;
+  logic buffer_tlast;
   logic self_ready;
+
+  logic en;
+  assign en = !valid | down_ready;
 
   always_ff @(posedge clk) begin
     if (rst) begin
       is_hash <= 1'b0;
+      tlast <= 1'b0;
       state <= IDLE;
       data <= '0;
       self_ready <= 1'b1;
       valid <= 1'b0;
       buffer <= '0;
-    end else if (!valid | down_ready) begin
+      buffer_tlast <= 1'b0;
+    end else if (en) begin
       is_hash <= 1'b0;
+      tlast <= 1'b0;
       case (state)
         IDLE: begin
           if (up_valid) begin
@@ -268,6 +274,7 @@ module encryption_serializer #(
               state <= SEND_F0;
               self_ready <= 1'b0;
               buffer <= up_fin;
+              buffer_tlast <= up_tlast;
 
               data <= {up_nonce, 32'b0};
             end else if (up_counter == (NUM_F_BLOCKS - 1)) begin
@@ -276,11 +283,13 @@ module encryption_serializer #(
               buffer <= up_ghash;
 
               data <= up_fin;
+              tlast <= up_tlast;
             end else begin
               state <= IDLE;
               self_ready <= 1'b1;
 
               data <= up_fin;
+              tlast <= up_tlast;
             end
           end else begin
             self_ready <= 1'b1;
@@ -294,6 +303,7 @@ module encryption_serializer #(
 
           valid <= 1'b1;
           data <= buffer;
+          tlast <= buffer_tlast;
         end
         SEND_G: begin
           state <= IDLE;
@@ -307,7 +317,7 @@ module encryption_serializer #(
     end
   end
 
-  assign ready = self_ready & (!valid | down_ready);
+  assign ready = self_ready && en;
 
 endmodule
 `default_nettype wire

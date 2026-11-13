@@ -6,6 +6,9 @@ DIR="$(realpath "$(dirname "$0" )" )"
 
 cd "$DIR/.."
 
+# check against sender build to catch key mismatch
+./scripts/prepare_secret.sh sender
+
 OUT=dist/receiver
 mkdir -p "$OUT"
 rm -rf "$OUT/hdl" "$OUT/xdc" "$OUT/data" "$OUT/receiver.tcl"
