@@ -28,6 +28,7 @@ module decryptor
     output logic out_ghash_correct
 );
 
+  logic en;
   assign en = !valid | down_ready;
   // Unlike the encryptor, we get a free cycle when G is set to use to 
   // compute AES_K(J0) with!
@@ -128,7 +129,7 @@ module decryptor
   delay #(
       .DELAY(AES_DELAY - GHASH_DELAY), // WARNING: this requires AES_DELAY > GHASH_DELAY!
       .WIDTH(128)
-  ) pipeline_aes_sync (
+  ) pipe_mask (
       .clk(clk),
       .en(en),
       .din (raw_ghash ^ data_post_ghash_pipe),
@@ -160,18 +161,9 @@ module decryptor_deserializer #(
   output logic         data_out_valid
 );
 
-  evt_counter_32 #(
-      .MAX_COUNT(NUM_F_BLOCKS)
-  ) cntr (
-      .clk  (clk),
-      .rst  (rst),
-      .evt  (data_in_valid && en && !inserting_mask),
-      .count(block_count)
-  );
-
   logic last_is_hash;
 
-  always_ff (posedge clk) begin 
+  always_ff @(posedge clk) begin 
     last_is_hash <= up_is_hash;
     if (rst) begin 
       data_out <= '0;
