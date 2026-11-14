@@ -155,12 +155,14 @@ set_property -dict {PACKAGE_PIN H16 IOSTANDARD LVCMOS33}  [ get_ports "receive_d
 #set_property -dict {PACKAGE_PIN H17 IOSTANDARD LVCMOS33 PULLTYPE PULLUP}  [ get_ports "pmodb_sda" ]
 #set_property -dict {PACKAGE_PIN K16 IOSTANDARD LVCMOS33 PULLTYPE PULLUP}  [ get_ports "pmodb_scl" ]
 #pmodb[5]
-set_property -dict {PACKAGE_PIN H17 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[5]" ]
+# CS wire
+set_property -dict {PACKAGE_PIN H17 IOSTANDARD LVCMOS33 PULLTYPE PULLUP}  [ get_ports "receive_d[5]" ]
 #pmodb[6]
 set_property -dict {PACKAGE_PIN K16 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[6]" ]
 
 #pmodb[7]
-set_property -dict {PACKAGE_PIN J16 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[7]" ]
+# receiver sends ready
+set_property -dict {PACKAGE_PIN J16 IOSTANDARD LVCMOS33}  [ get_ports "receive_ready" ]
 
 #HDMI Signals
 set_property -dict { PACKAGE_PIN V17   IOSTANDARD TMDS_33  } [get_ports {hdmi_clk_n}]

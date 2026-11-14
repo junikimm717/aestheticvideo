@@ -160,7 +160,8 @@ set_property -dict {PACKAGE_PIN H17 IOSTANDARD LVCMOS33}  [ get_ports "send_d[5]
 set_property -dict {PACKAGE_PIN K16 IOSTANDARD LVCMOS33}  [ get_ports "send_d[6]" ]
 
 #pmodb[7]
-set_property -dict {PACKAGE_PIN J16 IOSTANDARD LVCMOS33}  [ get_ports "send_d[7]" ]
+# unplugged = not ready. this is an input pin
+set_property -dict {PACKAGE_PIN J16 IOSTANDARD LVCMOS33 PULLTYPE PULLDOWN}  [ get_ports "send_ready" ]
 
 #HDMI Signals
 set_property -dict { PACKAGE_PIN V17   IOSTANDARD TMDS_33  } [get_ports {hdmi_clk_n}]

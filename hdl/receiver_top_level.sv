@@ -9,7 +9,9 @@ module receiver_top_level(
         output logic [2:0]  rgb0,
         output logic [2:0]  rgb1,
         // we'll be receiving this from the SPI. see send_d in sender for counterpart.
-        input wire [7:0]    receive_d,
+        // 4:0 is copi, 5 is cs, 6 is dclk
+        input wire [6:0]    receive_d,
+        output logic        receive_ready, // backpressure to the sender's send_ready
         // seven segment
         output logic [3:0]  ss0_an,//anode control for upper four digits of seven-seg display
         output logic [3:0]  ss1_an,//anode control for lower four digits of seven-seg display
@@ -43,6 +45,9 @@ module receiver_top_level(
     assign ss1_an = 4'b1111;
     assign ss0_c = 7'h7F;
     assign ss1_c = 7'h7F;
+
+    // TODO(receiver): drive this from spi_per's ready when receiver gets wired.
+    assign receive_ready = 1'b0;
 
     // Clock and Reset Signals
     logic          sys_rst_camera;
@@ -173,6 +178,7 @@ module receiver_top_level(
         .chunk_out_tvalid(),
         .chunk_out_tlast (),
         .chunk_out_tready(1'b0),
+        .chunk_out_mode  (1'b0), // receiver only uses the preview
 
         // Clock/reset signals for UberDDR3 controller
         .clk_controller  (clk_controller),
