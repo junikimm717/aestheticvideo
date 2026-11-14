@@ -17,7 +17,7 @@ from cocotb.triggers import (
 from cocotb.utils import get_sim_time as gst
 from cocotb_tools.runner import get_runner
 from random import getrandbits
-from utils import reset, ghash, reverse_bits, aes_ctr, aes128_encrypt
+from utils import reset, ghash, reverse_bits, aes_ctr, aes128_encrypt, TAG_MASK_COUNTER
 
 
 test_file = os.path.basename(__file__).replace(".py", "")
@@ -26,7 +26,6 @@ test_file = os.path.basename(__file__).replace(".py", "")
 AES_DELAY = 11
 GHASH_DELAY = 1
 NUM_F_BLOCKS = 5
-TAG_MASK_COUNTER = 0xFFFFFFFF
 
 # siggen stage + aes + ghash
 PIPELINE_DELAY = 1 + AES_DELAY + GHASH_DELAY

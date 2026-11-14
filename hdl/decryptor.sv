@@ -164,7 +164,6 @@ module decryptor_deserializer #(
   logic last_is_hash;
 
   always_ff @(posedge clk) begin 
-    last_is_hash <= up_is_hash;
     if (rst) begin 
       data_out <= '0;
       nonce_out <= '0;
@@ -172,14 +171,17 @@ module decryptor_deserializer #(
       data_out_valid <= '0;
     end else if (en) begin 
       data_out_valid <= 1'b0;
+      last_is_hash <= up_is_hash;
       if (data_in_valid) begin 
         data_out_valid <= 1'b1;
         data_out <= up_data;
-        if (last_is_hash) begin // we are receiving a new row
+        if (up_is_hash) begin // we are receiving a new row
           counter_out <= '0;
-          nonce_out <= up_data[127:32];
         end else begin 
           counter_out <= counter_out + 1;
+        end
+        if (last_is_hash) begin 
+          nonce_out <= up_data[127:32];
         end
       end
     end
