@@ -49,7 +49,6 @@ module decryptor
       .up_is_hash(up_is_hash),
       .data_in_valid(up_valid),
 
-      .data_out(intermediate_data),
       .nonce_out(current_nonce),
       .counter_out(current_counter),
       .data_out_valid(deserial_valid)
@@ -65,34 +64,35 @@ module decryptor
 
   // remember that AES(nonce || 0) is xor-ed against the first F block
   // this is technically inefficient but keep it simple for now wtvr
-  logic [31:0] aes_counter = is_G_block ? TAG_MASK_COUNTER : current_counter - 1;
+  logic [31:0] aes_counter;
+  assign aes_counter = is_G_block ? TAG_MASK_COUNTER : current_counter - 1;
 
   logic [127:0] aes_dout;
   logic         aes_dout_valid;
 
   logic         is_G_block_post_aes;
 
-  aes encrypt (
+  aes decrypt (
       .clk(clk),
       .rst(rst),
       .en(en),
       .data_in_valid(is_G_block | is_F_block),
       // we feed in zeros to compute AES_K(J0) after all the Fs are done, similar to encryptor
-      .data_in(is_G_block ? 128'b0 : intermediate_data),
+      .data_in(is_G_block ? 128'b0 : up_data),
       .nonce(current_nonce),
-      .counter(current_counter),
+      .counter(aes_counter),
       .secret(secret),
       .encrypted_out(aes_dout),
       .encrypted_out_valid(aes_dout_valid)
   );
   delay #(
       .DELAY(AES_DELAY),
-      .WIDTH(1+1)
+      .WIDTH(1)
   ) pipeline_aes_sync (
       .clk(clk),
       .en(en),
-      .din ({is_G_block, up_tlast}),
-      .dout({out_is_G_block, tlast})
+      .din(is_G_block),
+      .dout(out_is_G_block)
   );
 
   // ghash on NFFF...F but NOT the last G
@@ -101,9 +101,9 @@ module decryptor
   ghasher validator (
       .clk(clk),
       .rst(rst),
-      .en(down_ready),
+      .en(en),
       .data_in_valid(is_nonce_only | is_F_block),
-      .data_in(intermediate_data),
+      .data_in(up_data),
       .restart(current_counter == 0),  // the N block starts a new sequence
       .seed(128'b0),
       .secret(hash_secret),
@@ -116,8 +116,8 @@ module decryptor
       .WIDTH(128)
   ) pipeline_data_G (
       .clk (clk),
-      .en  (down_ready),
-      .din (intermediate_data),
+      .en  (en),
+      .din (up_data),
       .dout(data_post_ghash_pipe)
   );
 
@@ -140,6 +140,16 @@ module decryptor
   assign valid = aes_dout_valid;
   assign data_out = aes_dout;
 
+  delay #(
+      .DELAY(AES_DELAY+1), // remember that the deserializer has 1 delay!
+      .WIDTH(1)
+  ) pipeline_tlast (
+      .clk(clk),
+      .en(en),
+      .din(up_tlast),
+      .dout(tlast)
+  );
+
 endmodule
 
 // submodule of decryptor that keeps track of where we are in a NFFF...G string
@@ -155,37 +165,30 @@ module decryptor_deserializer #(
 
   input wire data_in_valid,
 
-  output logic [127:0] data_out,
   output logic [ 95:0] nonce_out,
   output logic [ 31:0] counter_out,
   output logic         data_out_valid
 );
 
-  logic last_is_hash;
-
   always_ff @(posedge clk) begin 
     if (rst) begin 
-      data_out <= '0;
       nonce_out <= '0;
       counter_out <= '0;
-      data_out_valid <= '0;
     end else if (en) begin 
-      data_out_valid <= 1'b0;
-      last_is_hash <= up_is_hash;
       if (data_in_valid) begin 
-        data_out_valid <= 1'b1;
-        data_out <= up_data;
-        if (up_is_hash) begin // we are receiving a new row
+        if (up_is_hash) begin // next piece of data will be a new row
           counter_out <= '0;
         end else begin 
           counter_out <= counter_out + 1;
         end
-        if (last_is_hash) begin 
+        if (counter_out == 0) begin // first piece of data in the new row
           nonce_out <= up_data[127:32];
         end
       end
     end
   end
+
+  assign data_out_valid = (~rst) & data_in_valid;
 
 endmodule
 

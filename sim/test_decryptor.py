@@ -2,8 +2,7 @@ import cocotb
 import os
 import random
 import sys
-from math import log
-import logging
+import random
 from pathlib import Path
 from cocotb.clock import Clock
 from cocotb.triggers import (
@@ -17,7 +16,7 @@ from cocotb.triggers import (
 from cocotb.utils import get_sim_time as gst
 from cocotb_tools.runner import get_runner
 from random import getrandbits
-from utils import reset, ghash, reverse_bits, aes_ctr, aes128_encrypt, TAG_MASK_COUNTER, full_aes
+from utils import reset, aes128_encrypt, full_aes
 
 
 test_file = os.path.basename(__file__).replace(".py", "")
@@ -45,29 +44,7 @@ def sample(dut):
         dut.tlast.value
     )
 
-def check_beats(data, beats):
-    # check all the data
-    for i in range(len(data)-1):
-        dout, is_g, correct, tlast = beats[i]
-        assert dout == data[i]
-        assert is_g == 0
-
-    dout, is_g, correct, tlast = beats[-1]
-    assert is_g == 1 
-    # NOT part of spec technically but is very helpful for debugging
-    assert correct == 1
-
-#TODO: a test for tlast
-@cocotb.test()
-async def test_decryptor(dut):
-    cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
-
-    secret = getrandbits(128)
-    data = [getrandbits(128) for i in range(NUM_F_BLOCKS)]
-    data = [i for i in range(NUM_F_BLOCKS)]
-    nonce = getrandbits(96)
-    encrypted_blocks = full_aes(secret, data, nonce)
-
+def clear_inputs(dut, secret):
     dut.up_valid.value = 0
     dut.up_data.value = 0
     dut.up_is_hash.value = 0
@@ -75,27 +52,31 @@ async def test_decryptor(dut):
     dut.down_ready.value = 0
     dut.secret.value = secret
     dut.hash_secret.value = aes128_encrypt(secret, 0)
-    await reset(dut.rst, dut.clk)
 
-    # we need to trigger the detector to actually start
-    dut.up_is_hash.value = 1
-    dut.up_valid.value = 1
-    await ClockCycles(dut.clk, 1)
 
-    # one slot per cycle, each comes out PIPELINE_DELAY cycles later.
-    # if we're computing a mask, that slot should hold upstream off for a cycle and never come out.
-    dut.down_ready.value = 1
+def check_beats(data, beats, tlasts, ghash_correct, check_data=True, stall_len=0):
+    if check_data:
+        for i in range(len(data)-1):
+            dout, is_g, correct, tlast = beats[i]
+            assert dout == data[i]
+            assert tlast == tlasts[i]
+            assert is_g == 0
+
+    dout, is_g, correct, tlast = beats[-1]
+    assert is_g == 1 
+    assert correct == ghash_correct
+
+async def drive(dut, encrypted_blocks, tlasts):
     beats = []
     for i in range(len(encrypted_blocks) + PIPELINE_DELAY - 1):
         if i < len(encrypted_blocks):
-            send_data(dut, encrypted_blocks[i], i == len(encrypted_blocks)-1, 0)
+            send_data(dut, encrypted_blocks[i], i == len(encrypted_blocks)-1, tlasts[i])
         else:
             dut.up_valid.value = 0
             dut.up_is_hash.value = 0
 
         await ClockCycles(dut.clk, 1)
         assert dut.ready.value == 1
-        print(i)
         if i >= PIPELINE_DELAY:
             assert dut.valid.value == 1
             beats.append(sample(dut))
@@ -103,56 +84,123 @@ async def test_decryptor(dut):
             assert dut.valid.value == 0
     await ClockCycles(dut.clk, 1)
     assert dut.valid.value == 0
-    check_beats(data, beats)
-    return
+    return beats
 
-    # fill the pipeline, then stall it with junk on the inputs.
-    # one slot past PIPELINE_DELAY, so the first real block is at the output.
-    blocks = make_blocks(3)
-    slots = make_slots(blocks)
-    filled = PIPELINE_DELAY + 1
-    for i in range(filled):
-        drive_slot(dut, slots, i)
-        await ClockCycles(dut.clk, 1)
-    dut.down_ready.value = 0
-    drive(dut, (getrandbits(128), 1))
-    held = None
-    for _ in range(5):
-        await ClockCycles(dut.clk, 1)
-        assert dut.valid.value == 1
-        assert dut.ready.value == 0
-        if held is None:
-            held = sample(dut)
-        assert sample(dut) == held
-
-    # nothing should have moved or been lost, and the junk shouldn't show up.
-    dut.down_ready.value = 1
+async def drive_with_stall(dut, encrypted_blocks, tlasts, stall_len):
     beats = []
-    for i in range(len(slots) - 1):
-        if filled + i < len(slots):
-            drive_slot(dut, slots, filled + i)
+    for i in range(len(encrypted_blocks) + PIPELINE_DELAY - 1 + stall_len):
+        if i < len(encrypted_blocks):
+            send_data(dut, encrypted_blocks[i], i == len(encrypted_blocks)-1, tlasts[i])
+        elif i < len(encrypted_blocks) + stall_len:
+            dut.down_ready.value = 0
+            dut.up_data.value = getrandbits(128)
         else:
+            dut.down_ready.value = 1
             dut.up_valid.value = 0
+            dut.up_is_hash.value = 0
+
         await ClockCycles(dut.clk, 1)
-        if slots[i + 1] is not None:
+        assert dut.ready.value == 1
+        if PIPELINE_DELAY <= i <= PIPELINE_DELAY + len(encrypted_blocks) - 2:
             assert dut.valid.value == 1
             beats.append(sample(dut))
         else:
             assert dut.valid.value == 0
     await ClockCycles(dut.clk, 1)
     assert dut.valid.value == 0
-    assert beats[0] == held
-    check_beats(secret, blocks, beats, seen_nonces)
+    return beats
 
-    # random gaps and stalls. rows should still come out perfect.
-    blocks = make_blocks(8)
-    beats = await run_stream(dut, blocks)
-    dut.up_valid.value = 0
+@cocotb.test()
+async def test_decryptor(dut):
+    cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
+
+    secret = getrandbits(128)
+    data = [getrandbits(128) for _ in range(NUM_F_BLOCKS)]
+    tlasts = [random.randint(0, 1) for _ in range(NUM_F_BLOCKS + 2)]
+    nonce = getrandbits(96)
+    encrypted_blocks = full_aes(secret, data, nonce)
+
+    clear_inputs(dut, secret)
+    await reset(dut.rst, dut.clk)
+
+    # we need to trigger the detector to actually start
+    dut.up_is_hash.value = 1
+    dut.up_valid.value = 1
+
     dut.down_ready.value = 1
-    await ClockCycles(dut.clk, 2)
-    assert dut.valid.value == 0
-    check_beats(secret, blocks, beats, seen_nonces)
+    await ClockCycles(dut.clk, 1)
 
+    beats = await drive(dut, encrypted_blocks, tlasts)
+    check_beats(data, beats, tlasts, 1)
+
+    # same thing again!
+    secret = getrandbits(128)
+    data = [getrandbits(128) for _ in range(NUM_F_BLOCKS)]
+    tlasts = [random.randint(0, 1) for _ in range(NUM_F_BLOCKS + 2)]
+    nonce = getrandbits(96)
+    encrypted_blocks = full_aes(secret, data, nonce)
+
+    clear_inputs(dut, secret)
+
+    dut.down_ready.value = 1
+    await ClockCycles(dut.clk, 1)
+
+    beats = await drive(dut, encrypted_blocks, tlasts)
+    check_beats(data, beats, tlasts, 1)
+
+    # now we do the same thing, but with a bit flip in the ghash...
+    secret = getrandbits(128)
+    data = [getrandbits(128) for _ in range(NUM_F_BLOCKS)]
+    tlasts = [random.randint(0, 1) for _ in range(NUM_F_BLOCKS + 2)]
+    nonce = getrandbits(96)
+    encrypted_blocks = full_aes(secret, data, nonce)
+    encrypted_blocks[-1] ^= 1 << 67
+
+    clear_inputs(dut, secret)
+
+    dut.down_ready.value = 1
+    await ClockCycles(dut.clk, 1)
+
+    beats = await drive(dut, encrypted_blocks, tlasts)
+    check_beats(data, beats, tlasts, 0)
+
+    # now we do the same thing, but with a bit flip in the data...
+    secret = getrandbits(128)
+    data = [getrandbits(128) for _ in range(NUM_F_BLOCKS)]
+    tlasts = [random.randint(0, 1) for _ in range(NUM_F_BLOCKS + 2)]
+    nonce = getrandbits(96)
+    encrypted_blocks = full_aes(secret, data, nonce)
+    encrypted_blocks[2] ^= 1 << 5
+
+    clear_inputs(dut, secret)
+
+    dut.down_ready.value = 1
+    await ClockCycles(dut.clk, 1)
+
+    beats = await drive(dut, encrypted_blocks, tlasts)
+    check_beats(data, beats, tlasts, 0, check_data=False)
+
+    # now, we check pipeline stalling
+    secret = getrandbits(128)
+    data = [getrandbits(128) for _ in range(NUM_F_BLOCKS)]
+    tlasts = [random.randint(0, 1) for _ in range(NUM_F_BLOCKS + 2)]
+    nonce = getrandbits(96)
+    encrypted_blocks = full_aes(secret, data, nonce)
+    encrypted_blocks[2] ^= 1 << 5
+    STALL_LEN = 5
+
+    clear_inputs(dut, secret)
+
+    dut.down_ready.value = 1
+    await ClockCycles(dut.clk, 1)
+
+    beats = await drive_with_stall(dut, encrypted_blocks, tlasts, STALL_LEN)
+    check_beats(data, beats, tlasts, 0, check_data=False, stall_len=STALL_LEN)
+
+    # spam everything
+    clear_inputs(dut, secret)
+    dut.down_ready.value = 1
+    await ClockCycles(dut.clk, 1)
 
 def test_runner():
     """Simulate the encryptor using the Python runner."""
