@@ -252,9 +252,6 @@ module encryption_serializer #(
   logic en;
   assign en = !valid | down_ready;
 
-  logic en;
-  assign en = !valid | down_ready;
-
   always_ff @(posedge clk) begin
     if (rst) begin
       is_hash <= 1'b0;
