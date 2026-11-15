@@ -197,10 +197,102 @@ async def test_decryptor(dut):
     beats = await drive_with_stall(dut, encrypted_blocks, tlasts, STALL_LEN)
     check_beats(data, beats, tlasts, 0, check_data=False, stall_len=STALL_LEN)
 
-    # spam everything
+    # spam everything!!
+    secret = getrandbits(128)
     clear_inputs(dut, secret)
     dut.down_ready.value = 1
     await ClockCycles(dut.clk, 1)
+
+    iters_remaining = 5
+    expected = []
+    for i in range(iters_remaining):
+        dat_idx = 0
+        tlast = 0
+        data = [getrandbits(128) for _ in range(NUM_F_BLOCKS)]
+        expected.extend(data)
+        expected.append(None)
+        nonce = getrandbits(96)
+        encrypted_blocks = full_aes(secret, data, nonce)
+        while dat_idx < len(encrypted_blocks):
+            send_data(dut, encrypted_blocks[dat_idx], dat_idx == NUM_F_BLOCKS + 1, tlast)
+            await ClockCycles(dut.clk, 1)
+            await ReadOnly()
+            if dut.valid.value == 1 and dut.down_ready.value == 1:
+                exp = expected.pop(0)
+                if exp is not None:
+                    assert dut.data_out.value == exp
+            dat_idx += 1
+            await Timer(1, "ns")
+
+    # let stuff clear out properly
+    await ClockCycles(dut.clk, 100)
+
+    # spam everything with short stalls!
+    secret = getrandbits(128)
+    clear_inputs(dut, secret)
+    dut.down_ready.value = 1
+    await ClockCycles(dut.clk, 1)
+
+    iters_remaining = 10
+    expected = []
+    for i in range(iters_remaining):
+        dat_idx = 0
+        tlast = 0
+        data = [getrandbits(128) for _ in range(NUM_F_BLOCKS)]
+        expected.extend(data)
+        expected.append(None)
+        nonce = getrandbits(96)
+        encrypted_blocks = full_aes(secret, data, nonce)
+        while dat_idx < len(encrypted_blocks):
+            dut.down_ready.value = random.randint(0, 1)
+            send_data(dut, encrypted_blocks[dat_idx], dat_idx == NUM_F_BLOCKS + 1, tlast)
+            await ReadOnly()
+            if dut.ready.value == 1:
+                dat_idx += 1
+            await ClockCycles(dut.clk, 1)
+            async def cb():
+                await ReadOnly()
+                if dut.valid.value == 1 and dut.down_ready.value == 1:
+                    exp = expected.pop(0)
+                    if exp is not None:
+                        assert dut.data_out.value == exp
+            cocotb.start_soon(cb())
+
+    # let stuff clear out properly
+    await ClockCycles(dut.clk, 100)
+
+    # spam everything with long stalls!
+    secret = getrandbits(128)
+    clear_inputs(dut, secret)
+    dut.down_ready.value = 1
+    await ClockCycles(dut.clk, 1)
+
+    iters_remaining = 10
+    expected = []
+    time = 0
+    for i in range(iters_remaining):
+        dat_idx = 0
+        tlast = 0
+        data = [getrandbits(128) for _ in range(NUM_F_BLOCKS)]
+        expected.extend(data)
+        expected.append(None)
+        nonce = getrandbits(96)
+        encrypted_blocks = full_aes(secret, data, nonce)
+        while dat_idx < len(encrypted_blocks):
+            time += 1
+            dut.down_ready.value = 1 if time % 100 == 0 else 0
+            send_data(dut, encrypted_blocks[dat_idx], dat_idx == NUM_F_BLOCKS + 1, tlast)
+            await ReadOnly()
+            if dut.ready.value == 1:
+                dat_idx += 1
+            await ClockCycles(dut.clk, 1)
+            async def cb():
+                await ReadOnly()
+                if dut.valid.value == 1 and dut.down_ready.value == 1:
+                    exp = expected.pop(0)
+                    if exp is not None:
+                        assert dut.data_out.value == exp
+            cocotb.start_soon(cb())
 
 def test_runner():
     """Simulate the encryptor using the Python runner."""
