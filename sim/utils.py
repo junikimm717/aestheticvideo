@@ -1,5 +1,7 @@
 from cocotb.triggers import Timer, ClockCycles, RisingEdge, FallingEdge, ReadOnly,with_timeout
 
+TAG_MASK_COUNTER = 0xFFFFFFFF
+
 async def reset(rst,clk):
     """ Helper function to issue a reset signal to our module """
     rst.value = 1
@@ -193,6 +195,20 @@ def aes_ctr(key: int, nonce: int, counter: int, data: int) -> int:
     # xor the aes result with the actual data
     return aes128_encrypt(key, (nonce << 32) | counter) ^ data
 
+def full_aes(secret, blocks, nonce) -> list[int]:
+    # same bit flip as test_ghash, because we need to reverse everything!
+    encrypted_blocks = [nonce << 32]
+    for i, block in enumerate(blocks):
+        # i starts at 0, as expected under our version of the protocol
+        # the mask is the aes output for the nonce with the reserved counter.
+        f_block = aes_ctr(secret, nonce, i, block)
+        encrypted_blocks.append(f_block)
+
+    ghash_key = reverse_bits(aes128_encrypt(secret, 0), 128)
+    ghash_mask = aes_ctr(secret, nonce, TAG_MASK_COUNTER, 0)
+    ghash_block = reverse_bits(ghash(encrypted_blocks, ghash_key), 128) ^ ghash_mask
+    encrypted_blocks.append(ghash_block)
+    return encrypted_blocks
 
 def make_rcon() -> list[int]:
     """The 10 round constants; just geometric sequence from 1"""
