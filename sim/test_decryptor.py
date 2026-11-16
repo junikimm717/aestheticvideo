@@ -67,10 +67,11 @@ def check_beats(data, beats, tlasts, ghash_correct, check_data=True, stall_len=0
     assert correct == ghash_correct
 
 async def drive(dut, encrypted_blocks, tlasts):
+    tlasts.append(0)
     beats = []
     for i in range(len(encrypted_blocks) + PIPELINE_DELAY - 1):
         if i < len(encrypted_blocks):
-            send_data(dut, encrypted_blocks[i], i == len(encrypted_blocks)-1, tlasts[i])
+            send_data(dut, encrypted_blocks[i], i == len(encrypted_blocks)-1, tlasts[i-1])
         else:
             dut.up_valid.value = 0
             dut.up_is_hash.value = 0

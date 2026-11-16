@@ -141,7 +141,7 @@ module decryptor
   assign data_out = aes_dout;
 
   delay #(
-      .DELAY(AES_DELAY+1), // remember that the deserializer has 1 delay!
+      .DELAY(AES_DELAY), // remember that the deserializer has 1 delay!
       .WIDTH(1)
   ) pipeline_tlast (
       .clk(clk),
