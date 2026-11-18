@@ -65,6 +65,7 @@ module sender_top_level(
 
     logic clk_camera_locked;
     logic clk_pixel_locked;
+    logic lab06_clk_locked;
 
     logic          clk_100_passthrough;
 
@@ -74,16 +75,15 @@ module sender_top_level(
         .sysclk(clk_100_passthrough),
         .clk_pixel(clk_pixel),
         .clk_tmds(clk_5x),
-        .reset(0),
-        .locked()
+        // so uh evidently this is pedantically correct?
+        .reset(!lab06_clk_locked),
+        .locked(clk_pixel_locked)
     );
 
     logic clk_controller;
     logic clk_ddr3;
     logic i_ref_clk;
     logic clk_ddr3_90;
-
-    logic lab06_clk_locked;
 
     lab06_clk_wiz lcw(
         .reset(btn[0]),
@@ -98,6 +98,20 @@ module sender_top_level(
     );
 
     assign i_ref_clk = clk_camera;
+
+    logic sender_clk;
+    logic sender_clk_locked;
+
+    pipeline_clk_wiz #(
+        .MULT   (constants::PIPELINE_CLK_MULT),
+        .DIV    (constants::PIPELINE_CLK_DIV),
+        .OUT_DIV(constants::PIPELINE_CLK_OUT_DIV)
+    ) sender_cw (
+        .clk_in1     (clk_100_passthrough),
+        .reset       (!lab06_clk_locked),
+        .clk_pipeline(sender_clk),
+        .locked      (sender_clk_locked)
+    );
 
     (* mark_debug = "true" *) wire ddr3_clk_locked;
 
@@ -135,7 +149,7 @@ module sender_top_level(
     always_ff @(posedge clk_pixel )begin
         sys_rst_pixel_buf <= {btn[0], sys_rst_pixel_buf[1]};
     end
-    assign sys_rst_pixel = sys_rst_pixel_buf[0];
+    assign sys_rst_pixel = sys_rst_pixel_buf[0] || !clk_pixel_locked;
 
     // Just wire the send mode the same way as we would anything else.
     logic [1:0] send_mode_buf;
@@ -260,16 +274,48 @@ module sender_top_level(
         .ddr3_odt        (ddr3_odt)
     );
 
-    // KEEP EVERYTHING IN clk_pixel; we are in that clock domain right now.
-    // We should change this later as needed.
+    // keep the display for debugging! Just use a fifo to do clock domain
+    // crossing.
+    logic [1:0] sys_rst_sender_buf;
+    logic       sys_rst_sender;
+    always_ff @(posedge sender_clk) begin
+        sys_rst_sender_buf <= {btn[0], sys_rst_sender_buf[1]};
+    end
+    assign sys_rst_sender = sys_rst_sender_buf[0] || !sender_clk_locked;
+
+    logic [127:0] chunk_data;
+    logic         chunk_tvalid;
+    logic         chunk_tlast;
+    logic         chunk_tready;
+
+    clockdomain_fifo #(
+        .DEPTH(32),
+        .PROGFULL_DEPTH(8)
+    ) chunk_cdc (
+        .sender_rst(sys_rst_pixel),
+        .sender_clk(clk_pixel),
+        .sender_axis_tvalid(chunk_out_tvalid),
+        .sender_axis_tready(chunk_out_tready),
+        .sender_axis_tdata(chunk_out_data),
+        .sender_axis_tlast(chunk_out_tlast),
+        .sender_axis_prog_full(),
+        .receiver_clk(sender_clk),
+        .receiver_axis_tvalid(chunk_tvalid),
+        .receiver_axis_tready(chunk_tready),
+        .receiver_axis_tdata(chunk_data),
+        .receiver_axis_tlast(chunk_tlast),
+        .receiver_axis_prog_empty()
+    );
+
+    // everything from here to send_d runs on sender_clk
 
     logic [127:0] secret;
     logic [127:0] hash_secret;
     logic         secrets_valid;
 
     secret_loader secrets(
-        .clk(clk_pixel),
-        .rst(sys_rst_pixel),
+        .clk(sender_clk),
+        .rst(sys_rst_sender),
         .secret(secret),
         .hash_secret(hash_secret),
         .valid(secrets_valid)
@@ -277,7 +323,7 @@ module sender_top_level(
 
     // Wait until keys are loaded (just to be safe)
     logic sys_rst_crypto;
-    assign sys_rst_crypto = sys_rst_pixel || !secrets_valid;
+    assign sys_rst_crypto = sys_rst_sender || !secrets_valid;
 
     logic         enc_valid;
     logic         enc_tlast;
@@ -291,18 +337,18 @@ module sender_top_level(
     encryptor #(
         .NUM_F_BLOCKS(constants::NUM_F_BLOCKS_PER_SEQUENCE)
     ) encrypt (
-        .clk(clk_pixel),
+        .clk(sender_clk),
         .rst(sys_rst_crypto),
 
-        .up_data(chunk_out_data),
-        .up_tlast(chunk_out_tlast),
+        .up_data(chunk_data),
+        .up_tlast(chunk_tlast),
 
         .secret(secret),
         .hash_secret(hash_secret),
 
-        .up_valid(chunk_out_tvalid),
+        .up_valid(chunk_tvalid),
         .down_ready(ser_ready),
-        .ready(chunk_out_tready),
+        .ready(chunk_tready),
         .valid(enc_valid),
 
         .fin(enc_fin),
@@ -323,7 +369,7 @@ module sender_top_level(
     encryption_serializer #(
         .NUM_F_BLOCKS(constants::NUM_F_BLOCKS_PER_SEQUENCE)
     ) serialize (
-        .clk(clk_pixel),
+        .clk(sender_clk),
         .rst(sys_rst_crypto),
 
         .up_fin(enc_fin),
@@ -360,7 +406,7 @@ module sender_top_level(
     // Ooops we kinda have to make sure we don't get metastability; we might get
     // some dropping though but hopefully the SPI is the main bottleneck.
     logic [1:0] send_ready_buf;
-    always_ff @(posedge clk_pixel) begin
+    always_ff @(posedge sender_clk) begin
         send_ready_buf <= {send_ready, send_ready_buf[1]};
     end
 
@@ -370,7 +416,7 @@ module sender_top_level(
         .NUM_COPI_WIRES(SPI_COPI_WIRES),
         .DATA_CLK_PERIOD(SPI_DCLK_PERIOD)
     ) spi_out (
-        .clk(clk_pixel),
+        .clk(sender_clk),
         .rst(sys_rst_crypto),
         .data_in({ser_is_hash, ser_tlast, ser_data}),
         .data_in_valid(ser_valid),
@@ -382,9 +428,12 @@ module sender_top_level(
     );
 
     // Just register everything together so there aren't skibidi timing things.
-    always_ff @(posedge clk_pixel) begin
+    always_ff @(posedge sender_clk) begin
         send_d <= {spi_dclk, spi_cs, spi_copi};
     end
+
+    // ---------------------------------------------
+    // Display stuff
 
     // display some activity signals on the LEDs
     assign led[15] = highdef_fb.memrequest_busy;

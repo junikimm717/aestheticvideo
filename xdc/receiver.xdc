@@ -1,3 +1,4 @@
+# vim:ft=tcl
 # mclk is from the 100 MHz oscillator on Urbana Boad
 
 set_property -dict {PACKAGE_PIN N15 IOSTANDARD LVCMOS33} [get_ports {clk_100mhz}]
@@ -45,6 +46,11 @@ set_max_delay -datapath_only 6 -from  [get_clocks clk_controller_clk_wiz_0] -to 
 set_max_delay -datapath_only 6 -from  [get_clocks clk_pixel_cw_hdmi] -to [get_clocks clk_controller_clk_wiz_0]
 set_max_delay -datapath_only 6 -from  [get_clocks clk_controller_clk_wiz_0] -to [get_clocks clk_camera_clk_wiz_0]
 set_max_delay -datapath_only 6 -from  [get_clocks clk_camera_clk_wiz_0] -to [get_clocks clk_controller_clk_wiz_0]
+
+# apparently this exists. convenient names nice.
+create_generated_clock -name receiver_clk [get_pins receiver_cw/mmcm_adv_inst/CLKOUT0]
+set_max_delay -datapath_only 6 -from  [get_clocks receiver_clk] -to [get_clocks clk_controller_clk_wiz_0]
+set_max_delay -datapath_only 6 -from  [get_clocks clk_controller_clk_wiz_0] -to [get_clocks receiver_clk]
 
 
 # USER GREEN LEDS
