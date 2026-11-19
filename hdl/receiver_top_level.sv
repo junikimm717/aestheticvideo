@@ -9,7 +9,9 @@ module receiver_top_level(
         output logic [2:0]  rgb0,
         output logic [2:0]  rgb1,
         // we'll be receiving this from the SPI. see send_d in sender for counterpart.
-        input wire [7:0]    receive_d,
+        // 4:0 is copi, 5 is cs, 6 is dclk
+        input wire [6:0]    receive_d,
+        output logic        receive_ready, // backpressure to the sender's send_ready
         // seven segment
         output logic [3:0]  ss0_an,//anode control for upper four digits of seven-seg display
         output logic [3:0]  ss1_an,//anode control for lower four digits of seven-seg display
@@ -44,29 +46,34 @@ module receiver_top_level(
     assign ss0_c = 7'h7F;
     assign ss1_c = 7'h7F;
 
+    // TODO(receiver): drive this from spi_per's ready when receiver gets wired.
+    assign receive_ready = 1'b0;
+
     // Clock and Reset Signals
-    logic          sys_rst_camera;
+    logic          sys_rst_receiver;
     logic          sys_rst_pixel;
     logic          sys_rst_controller;
 
-    logic          clk_camera;
+    // camera clock just becomes a reference 200mhz clock for the ddr3.
+    logic          clk_200mhz;
     logic          clk_pixel;
     logic          clk_5x;
     logic          clk_xc;
 
-    logic clk_camera_locked;
+    logic clk_200mhz_locked;
     logic clk_pixel_locked;
+    logic lab06_clk_locked;
 
     logic          clk_100_passthrough;
 
     // clocking wizards to generate the clock speeds we need for our different domains
-    // clk_camera: 200MHz, fast enough to comfortably sample the cameera's PCLK (50MHz)
     cw_hdmi_clk_wiz wizard_hdmi(
         .sysclk(clk_100_passthrough),
         .clk_pixel(clk_pixel),
         .clk_tmds(clk_5x),
-        .reset(0),
-        .locked()
+        // so uh evidently this is pedantically correct?
+        .reset(!lab06_clk_locked),
+        .locked(clk_pixel_locked)
     );
 
     logic clk_controller;
@@ -74,12 +81,10 @@ module receiver_top_level(
     logic i_ref_clk;
     logic clk_ddr3_90;
 
-    logic lab06_clk_locked;
-
     lab06_clk_wiz lcw(
         .reset(btn[0]),
         .clk_in1(clk_100mhz),
-        .clk_camera(clk_camera),
+        .clk_camera(clk_200mhz),
         .clk_xc(clk_xc),
         .clk_passthrough(clk_100_passthrough),
         .clk_controller(clk_controller),
@@ -88,12 +93,28 @@ module receiver_top_level(
         .locked(lab06_clk_locked)
     );
 
-    assign i_ref_clk = clk_camera;
+    assign i_ref_clk = clk_200mhz; // DDR3 reference clock, must be 200 MHz
+
+    logic receiver_clk;
+    logic receiver_clk_locked;
+
+    pipeline_clk_wiz #(
+        .MULT   (constants::PIPELINE_CLK_MULT),
+        .DIV    (constants::PIPELINE_CLK_DIV),
+        .OUT_DIV(constants::PIPELINE_CLK_OUT_DIV)
+    ) receiver_cw (
+        // evidently we can only lock onto the passthrough lock. Let's figure
+        // out a way to change this if there is too much jitter.
+        .clk_in1     (clk_100_passthrough),
+        .reset       (!lab06_clk_locked),
+        .clk_pipeline(receiver_clk),
+        .locked      (receiver_clk_locked)
+    );
 
     (* mark_debug = "true" *) wire ddr3_clk_locked;
 
     assign ddr3_clk_locked = lab06_clk_locked;
-    assign clk_camera_locked = lab06_clk_locked;
+    assign clk_200mhz_locked = lab06_clk_locked;
 
     // video signal generator signals
     logic           h_sync_hdmi;
@@ -108,25 +129,25 @@ module receiver_top_level(
     logic [7:0]     red,green,blue;
 
     // synchronizers to prevent metastability
-    logic           sys_rst_camera_buf [1:0];
+    logic           sys_rst_receiver_buf [1:0];
     logic           sys_rst_pixel_buf [1:0];
     logic           sys_rst_controller_buf [1:0];
 
     always_ff @(posedge clk_pixel )begin
         sys_rst_pixel_buf <= {btn[0], sys_rst_pixel_buf[1]};
     end
-    assign sys_rst_pixel = sys_rst_pixel_buf[0];
+    assign sys_rst_pixel = sys_rst_pixel_buf[0] || !clk_pixel_locked;
 
     always_ff @(posedge clk_controller )begin
         sys_rst_controller_buf <= {btn[0], sys_rst_controller_buf[1]};
     end
     assign sys_rst_controller = sys_rst_controller_buf[0];
 
-    always_ff @(posedge clk_camera) begin
-        sys_rst_camera_buf <= {btn[0], sys_rst_camera_buf[1]};
+    always_ff @(posedge receiver_clk) begin
+        sys_rst_receiver_buf <= {btn[0], sys_rst_receiver_buf[1]};
     end
 
-    assign sys_rst_camera = sys_rst_camera_buf[0] || !clk_camera_locked;
+    assign sys_rst_receiver = sys_rst_receiver_buf[0] || !receiver_clk_locked;
 
     logic [10:0]    camera_h_count;
     logic [9:0]     camera_v_count;
@@ -148,10 +169,13 @@ module receiver_top_level(
     // 2. output connection to the HDMI output
     // 3. the wires that connect to our DRAM chip
 
+    // The frame buffer's input side runs on receiver_clk: no camera here, so chunk_in (rows from the
+    // receiver pipeline) is the only thing written, and the frame buffer's own FIFO carries it to
+    // clk_controller. The camera inputs stay tied to 0.
     high_definition_frame_buffer highdef_fb(
-        // Input data from camera/pixel reconstructor
-        .clk_input      (clk_camera),
-        .sys_rst_camera  (sys_rst_camera),
+        // Input data: chunk_in below; the camera ports are unused on the receiver
+        .clk_input      (receiver_clk),
+        .sys_rst_camera  (sys_rst_receiver),
         .camera_valid    (camera_valid),
         .camera_pixel    (camera_pixel[15:0]),
         .camera_h_count  (camera_h_count[10:0]),
@@ -173,6 +197,7 @@ module receiver_top_level(
         .chunk_out_tvalid(),
         .chunk_out_tlast (),
         .chunk_out_tready(1'b0),
+        .chunk_out_mode  (1'b0), // receiver only uses the preview
 
         // Clock/reset signals for UberDDR3 controller
         .clk_controller  (clk_controller),
@@ -308,7 +333,7 @@ module receiver_top_level(
     OBUFDS OBUFDS_red  (.I(tmds_signal[2]), .O(hdmi_tx_p[2]), .OB(hdmi_tx_n[2]));
     OBUFDS OBUFDS_clock(.I(clk_pixel), .O(hdmi_clk_p), .OB(hdmi_clk_n));
 
-    assign rgb0[2] = ~clk_camera_locked;
+    assign rgb0[2] = ~clk_200mhz_locked;
     assign rgb0[1:0] = 0;
     assign led[4:0] = 0;
 endmodule // top_level

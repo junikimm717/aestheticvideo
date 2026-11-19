@@ -17,7 +17,8 @@ module sender_top_level(
         output logic [2:0]  rgb0,
         output logic [2:0]  rgb1,
         // most important part of our controller!
-        output logic [7:0]  send_d,
+        output logic [6:0]  send_d,
+        input wire          send_ready, // backpressure from the receiver
         // seven segment
         output logic [3:0]  ss0_an,//anode control for upper four digits of seven-seg display
         output logic [3:0]  ss1_an,//anode control for lower four digits of seven-seg display
@@ -52,8 +53,6 @@ module sender_top_level(
     assign ss0_c = 7'h7F;
     assign ss1_c = 7'h7F;
 
-    assign send_d = 8'b0;
-
     // Clock and Reset Signals
     logic          sys_rst_camera;
     logic          sys_rst_pixel;
@@ -66,6 +65,7 @@ module sender_top_level(
 
     logic clk_camera_locked;
     logic clk_pixel_locked;
+    logic lab06_clk_locked;
 
     logic          clk_100_passthrough;
 
@@ -75,16 +75,15 @@ module sender_top_level(
         .sysclk(clk_100_passthrough),
         .clk_pixel(clk_pixel),
         .clk_tmds(clk_5x),
-        .reset(0),
-        .locked()
+        // so uh evidently this is pedantically correct?
+        .reset(!lab06_clk_locked),
+        .locked(clk_pixel_locked)
     );
 
     logic clk_controller;
     logic clk_ddr3;
     logic i_ref_clk;
     logic clk_ddr3_90;
-
-    logic lab06_clk_locked;
 
     lab06_clk_wiz lcw(
         .reset(btn[0]),
@@ -99,6 +98,20 @@ module sender_top_level(
     );
 
     assign i_ref_clk = clk_camera;
+
+    logic sender_clk;
+    logic sender_clk_locked;
+
+    pipeline_clk_wiz #(
+        .MULT   (constants::PIPELINE_CLK_MULT),
+        .DIV    (constants::PIPELINE_CLK_DIV),
+        .OUT_DIV(constants::PIPELINE_CLK_OUT_DIV)
+    ) sender_cw (
+        .clk_in1     (clk_100_passthrough),
+        .reset       (!lab06_clk_locked),
+        .clk_pipeline(sender_clk),
+        .locked      (sender_clk_locked)
+    );
 
     (* mark_debug = "true" *) wire ddr3_clk_locked;
 
@@ -136,7 +149,15 @@ module sender_top_level(
     always_ff @(posedge clk_pixel )begin
         sys_rst_pixel_buf <= {btn[0], sys_rst_pixel_buf[1]};
     end
-    assign sys_rst_pixel = sys_rst_pixel_buf[0];
+    assign sys_rst_pixel = sys_rst_pixel_buf[0] || !clk_pixel_locked;
+
+    // Just wire the send mode the same way as we would anything else.
+    logic [1:0] send_mode_buf;
+    logic       send_mode;
+    always_ff @(posedge clk_pixel) begin
+        send_mode_buf <= {sw[0], send_mode_buf[1]};
+    end
+    assign send_mode = send_mode_buf[0];
 
     always_ff @(posedge clk_controller )begin
         sys_rst_controller_buf <= {btn[0], sys_rst_controller_buf[1]};
@@ -195,7 +216,11 @@ module sender_top_level(
     // 2. output connection to the HDMI output
     // 3. the wires that connect to our DRAM chip
 
+    // frame buffer output, read back out of DRAM in the clk_pixel domain
     logic [127:0] chunk_out_data;
+    logic         chunk_out_tvalid;
+    logic         chunk_out_tlast;
+    logic         chunk_out_tready;
 
     high_definition_frame_buffer highdef_fb(
         // Input data from camera/pixel reconstructor
@@ -218,10 +243,11 @@ module sender_top_level(
         .chunk_in_tvalid (1'b0),
         .chunk_in_tlast  (1'b0),
         .chunk_in_tready (),
-        .chunk_out_tdata (chunk_out_data), // TODO(sender)
-        .chunk_out_tvalid(), // TODO(sender)
-        .chunk_out_tlast (), // TODO(sender)
-        .chunk_out_tready(1'b0), // TODO(sender)
+        .chunk_out_tdata (chunk_out_data),
+        .chunk_out_tvalid(chunk_out_tvalid),
+        .chunk_out_tlast (chunk_out_tlast),
+        .chunk_out_tready(chunk_out_tready),
+        .chunk_out_mode  (send_mode),
 
         // Clock/reset signals for UberDDR3 controller
         .clk_controller  (clk_controller),
@@ -247,6 +273,167 @@ module sender_top_level(
         .ddr3_dm         (ddr3_dm[1:0]),
         .ddr3_odt        (ddr3_odt)
     );
+
+    // keep the display for debugging! Just use a fifo to do clock domain
+    // crossing.
+    logic [1:0] sys_rst_sender_buf;
+    logic       sys_rst_sender;
+    always_ff @(posedge sender_clk) begin
+        sys_rst_sender_buf <= {btn[0], sys_rst_sender_buf[1]};
+    end
+    assign sys_rst_sender = sys_rst_sender_buf[0] || !sender_clk_locked;
+
+    logic [127:0] chunk_data;
+    logic         chunk_tvalid;
+    logic         chunk_tlast;
+    logic         chunk_tready;
+
+    clockdomain_fifo #(
+        .DEPTH(32),
+        .PROGFULL_DEPTH(8)
+    ) chunk_cdc (
+        .sender_rst(sys_rst_pixel),
+        .sender_clk(clk_pixel),
+        .sender_axis_tvalid(chunk_out_tvalid),
+        .sender_axis_tready(chunk_out_tready),
+        .sender_axis_tdata(chunk_out_data),
+        .sender_axis_tlast(chunk_out_tlast),
+        .sender_axis_prog_full(),
+        .receiver_clk(sender_clk),
+        .receiver_axis_tvalid(chunk_tvalid),
+        .receiver_axis_tready(chunk_tready),
+        .receiver_axis_tdata(chunk_data),
+        .receiver_axis_tlast(chunk_tlast),
+        .receiver_axis_prog_empty()
+    );
+
+    // everything from here to send_d runs on sender_clk
+
+    logic [127:0] secret;
+    logic [127:0] hash_secret;
+    logic         secrets_valid;
+
+    secret_loader secrets(
+        .clk(sender_clk),
+        .rst(sys_rst_sender),
+        .secret(secret),
+        .hash_secret(hash_secret),
+        .valid(secrets_valid)
+    );
+
+    // Wait until keys are loaded (just to be safe)
+    logic sys_rst_crypto;
+    assign sys_rst_crypto = sys_rst_sender || !secrets_valid;
+
+    logic         enc_valid;
+    logic         enc_tlast;
+    logic [127:0] enc_fin;
+    logic [127:0] enc_ghash;
+    logic [95:0]  enc_nonce;
+    logic [31:0]  enc_counter;
+    logic         ser_ready;
+
+    // UPSTREAM: DRAM
+    encryptor #(
+        .NUM_F_BLOCKS(constants::NUM_F_BLOCKS_PER_SEQUENCE)
+    ) encrypt (
+        .clk(sender_clk),
+        .rst(sys_rst_crypto),
+
+        .up_data(chunk_data),
+        .up_tlast(chunk_tlast),
+
+        .secret(secret),
+        .hash_secret(hash_secret),
+
+        .up_valid(chunk_tvalid),
+        .down_ready(ser_ready),
+        .ready(chunk_tready),
+        .valid(enc_valid),
+
+        .fin(enc_fin),
+        .ghash(enc_ghash),
+        .nonce(enc_nonce),
+        .counter(enc_counter),
+        .tlast(enc_tlast)
+    );
+
+    logic         ser_valid;
+    logic [127:0] ser_data;
+    logic         ser_is_hash;
+    logic         ser_tlast;
+    logic         spi_ready;
+
+    // UPSTREAM: encryptor
+    // row => N F...F G
+    encryption_serializer #(
+        .NUM_F_BLOCKS(constants::NUM_F_BLOCKS_PER_SEQUENCE)
+    ) serialize (
+        .clk(sender_clk),
+        .rst(sys_rst_crypto),
+
+        .up_fin(enc_fin),
+        .up_ghash(enc_ghash),
+        .up_nonce(enc_nonce),
+        .up_counter(enc_counter),
+        .up_tlast(enc_tlast),
+
+        .up_valid(enc_valid),
+        .down_ready(spi_ready),
+        .ready(ser_ready),
+        .valid(ser_valid),
+
+        .data(ser_data),
+        .is_hash(ser_is_hash),
+        .tlast(ser_tlast)
+    );
+
+    // TODO: wire ECC once we understand the error characteristics.
+
+    // send_d[4:0] => copi
+    // send_d[5]   => cs
+    // send_d[6]   => dclk
+    // send_ready  = receiver's ready, driven by the receiver (pmodb[7])
+    // we send every word as  {is_hash, tlast, data[127:0]}
+    localparam SPI_WORD_WIDTH = 128 + 2;
+    localparam SPI_COPI_WIRES = 5;
+    localparam SPI_DCLK_PERIOD = 10;
+
+    logic [SPI_COPI_WIRES-1:0] spi_copi;
+    logic                      spi_cs;
+    logic                      spi_dclk;
+
+    // Ooops we kinda have to make sure we don't get metastability; we might get
+    // some dropping though but hopefully the SPI is the main bottleneck.
+    logic [1:0] send_ready_buf;
+    always_ff @(posedge sender_clk) begin
+        send_ready_buf <= {send_ready, send_ready_buf[1]};
+    end
+
+    // UPSTREAM: serializer
+    spi_con #(
+        .DATA_WIDTH(SPI_WORD_WIDTH),
+        .NUM_COPI_WIRES(SPI_COPI_WIRES),
+        .DATA_CLK_PERIOD(SPI_DCLK_PERIOD)
+    ) spi_out (
+        .clk(sender_clk),
+        .rst(sys_rst_crypto),
+        .data_in({ser_is_hash, ser_tlast, ser_data}),
+        .data_in_valid(ser_valid),
+        .receiver_ready(send_ready_buf[0]),
+        .ready(spi_ready),
+        .copi(spi_copi),
+        .cs(spi_cs),
+        .dclk(spi_dclk)
+    );
+
+    // Just register everything together so there aren't skibidi timing things.
+    always_ff @(posedge sender_clk) begin
+        send_d <= {spi_dclk, spi_cs, spi_copi};
+    end
+
+    // ---------------------------------------------
+    // Display stuff
 
     // display some activity signals on the LEDs
     assign led[15] = highdef_fb.memrequest_busy;

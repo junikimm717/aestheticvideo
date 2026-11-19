@@ -1,3 +1,4 @@
+# vim:ft=tcl
 # mclk is from the 100 MHz oscillator on Urbana Boad
 
 set_property -dict {PACKAGE_PIN N15 IOSTANDARD LVCMOS33} [get_ports {clk_100mhz}]
@@ -45,6 +46,11 @@ set_max_delay -datapath_only 6 -from  [get_clocks clk_controller_clk_wiz_0] -to 
 set_max_delay -datapath_only 6 -from  [get_clocks clk_pixel_cw_hdmi] -to [get_clocks clk_controller_clk_wiz_0]
 set_max_delay -datapath_only 6 -from  [get_clocks clk_controller_clk_wiz_0] -to [get_clocks clk_camera_clk_wiz_0]
 set_max_delay -datapath_only 6 -from  [get_clocks clk_camera_clk_wiz_0] -to [get_clocks clk_controller_clk_wiz_0]
+
+# apparently this exists. convenient names nice.
+create_generated_clock -name receiver_clk [get_pins receiver_cw/mmcm_adv_inst/CLKOUT0]
+set_max_delay -datapath_only 6 -from  [get_clocks receiver_clk] -to [get_clocks clk_controller_clk_wiz_0]
+set_max_delay -datapath_only 6 -from  [get_clocks clk_controller_clk_wiz_0] -to [get_clocks receiver_clk]
 
 
 # USER GREEN LEDS
@@ -155,12 +161,14 @@ set_property -dict {PACKAGE_PIN H16 IOSTANDARD LVCMOS33}  [ get_ports "receive_d
 #set_property -dict {PACKAGE_PIN H17 IOSTANDARD LVCMOS33 PULLTYPE PULLUP}  [ get_ports "pmodb_sda" ]
 #set_property -dict {PACKAGE_PIN K16 IOSTANDARD LVCMOS33 PULLTYPE PULLUP}  [ get_ports "pmodb_scl" ]
 #pmodb[5]
-set_property -dict {PACKAGE_PIN H17 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[5]" ]
+# CS wire
+set_property -dict {PACKAGE_PIN H17 IOSTANDARD LVCMOS33 PULLTYPE PULLUP}  [ get_ports "receive_d[5]" ]
 #pmodb[6]
 set_property -dict {PACKAGE_PIN K16 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[6]" ]
 
 #pmodb[7]
-set_property -dict {PACKAGE_PIN J16 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[7]" ]
+# receiver sends ready
+set_property -dict {PACKAGE_PIN J16 IOSTANDARD LVCMOS33}  [ get_ports "receive_ready" ]
 
 #HDMI Signals
 set_property -dict { PACKAGE_PIN V17   IOSTANDARD TMDS_33  } [get_ports {hdmi_clk_n}]

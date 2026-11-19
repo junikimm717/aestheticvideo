@@ -36,6 +36,8 @@ module high_definition_frame_buffer (
     output logic chunk_out_tvalid,
     output logic chunk_out_tlast,
     input wire chunk_out_tready,
+    // do we go to chunk_out instead of the preview?
+    input wire chunk_out_mode,
 
     // Clock/reset signals for UberDDR controller
     input wire clk_controller,
@@ -229,10 +231,13 @@ module high_definition_frame_buffer (
   logic         display_axis_prog_empty;
 
   logic         unstacker_chunk_tready;
+  logic         unstacker_chunk_tvalid;
 
-  assign display_axis_tready = unstacker_chunk_tready || chunk_out_tready;
+  // one stream enforcement
+  assign unstacker_chunk_tvalid = display_axis_tvalid && !chunk_out_mode;
+  assign chunk_out_tvalid       = display_axis_tvalid && chunk_out_mode;
+  assign display_axis_tready    = chunk_out_mode ? chunk_out_tready : unstacker_chunk_tready;
   assign chunk_out_tdata     = display_axis_tdata;
-  assign chunk_out_tvalid    = display_axis_tvalid;
   assign chunk_out_tlast     = display_axis_tlast;
 
   clockdomain_fifo pdfifo (
@@ -261,7 +266,7 @@ module high_definition_frame_buffer (
   unstacker unstacker_inst (
       .clk(clk_output),
       .rst(sys_rst_pixel),
-      .chunk_tvalid(display_axis_tvalid),
+      .chunk_tvalid(unstacker_chunk_tvalid),
       .chunk_tready(unstacker_chunk_tready),
       // .chunk_tdata(display_axis_tdata),
       .chunk_tdata(temp),
