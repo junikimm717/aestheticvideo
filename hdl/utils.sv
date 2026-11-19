@@ -19,4 +19,71 @@ module delay #(
     end
   end
 endmodule
+
+// combinationally stacks two BRAMS together 
+// to pretend its one wide BRAM
+module bram_bank #(
+  parameter int RAM_WIDTH = 129,
+  parameter int RAM_DEPTH = 80,
+) (
+  input clk,
+  input rst,
+  input wen,
+  input [clogb2(RAM_DEPTH-1)-1:0] write_addr,  
+  input [clogb2(RAM_DEPTH-1)-1:0] read_addr, 
+  input [RAM_WIDTH-1:0] write_in,
+  output [RAM_WIDTH-1:0] read_out
+);
+  localparam int TOP_WIDTH = WIDTH / 2;
+  localparam int BOTTOM_WIDTH = WIDTH - TOP_WIDTH;
+
+  logic [TOP_WIDTH-1:0]    read_out_top;
+  logic [BOTTOM_WIDTH-1:0] read_out_bottom;
+  assign read_out = {read_out_top, read_out_bottom};
+
+  // NOTE: we use side A for write only, B for read only
+  xilinx_true_dual_port_read_first_2_clock_ram #(
+    .RAM_WIDTH(TOP_WIDTH), 
+    .RAM_DEPTH(DEPTH)) 
+  ) top_half (
+    .addra(write_addr), 
+    .clka(clk),
+    .wea(wen),
+    .dina(write_in[RAM_WIDTH-1:BOTTOM_WIDTH]),
+    .ena(1'b1),
+    .regcea(1'b1),
+    .rsta(rst),
+    .douta(), // this side is always writeonly
+    .addrb(read_addr),
+    .dinb(),
+    .clkb(clk),
+    .web(1'b0), // this side is always readonly
+    .enb(1'b1),
+    .rstb(rst),
+    .regceb(1'b1),
+    .doutb(read_out_top)
+  );
+
+  xilinx_true_dual_port_read_first_2_clock_ram #(
+    .RAM_WIDTH(BOTTOM_WIDTH), 
+    .RAM_DEPTH(DEPTH)) 
+  ) bottom_half (
+    .addra(write_addr), 
+    .clka(clk),
+    .wea(wen),
+    .dina(write_in[BOTTOM_WIDTH-1:0]),
+    .ena(1'b1),
+    .regcea(1'b1),
+    .rsta(rst),
+    .douta(), // this side is always writeonly
+    .addrb(read_addr),
+    .dinb(),
+    .clkb(clk),
+    .web(1'b0), // this side is always readonly
+    .enb(1'b1),
+    .rstb(rst),
+    .regceb(1'b1),
+    .doutb(read_out_bottom)
+  );
+
 `default_nettype wire

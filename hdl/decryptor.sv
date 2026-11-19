@@ -1,6 +1,5 @@
 `default_nettype none
 
-// the entire decryptor is one axi module (unlike the encryptor!)
 module decryptor
   import constants::*;
 #(
@@ -210,9 +209,247 @@ module decryptor_stager #(
   output logic valid,
 
   output logic [127:0] data_out,
-  output logic [ 23:0] memrequest_addr  // may need to change
+  output logic         tlast
+);
+
+  // product fsm of 7x2
+  // fallback: invalid data, sending out constant color
+  // sending: sending correct data 
+  // empty: no more data left to send 
+  // recv: we are open to getting more data from upstream 
+  // invalid: our buffer is filled with a row, and we were told its bad
+  // valid: our buffer is filled with a row, and we were told its good
+  typedef enum {
+    // NOTE: [WRITING_BRAM_STATE] + [READING_BRAM_STATE]
+    RECV_FALLBACK, // P is receiving, Q is sending fallback 
+    RECV_SENDING, // P is receiving, Q is sending correct data
+    RECV_EMPTY, // P is receiving, Q is idle
+    INVALID_FALLBACK, // P is idle but we know its data is bad, Q sending fallback
+    INVALID_SENDING, // P is idle but we know its data is bad, Q sending correct data
+    VALID_FALLBACK, // P is idle but we know its data is good, Q sending fallback
+    VALID_SENDING // P is idle but we know its data is good, Q sending correct data
+  } stager_state;
+  stager_state state;
+
+  // NOTE: We are reading from BRAM into downstream!
+  // Upstream -> (write) BRAM (read) -> Downstream
+  logic read_complete;
+  assign read_complete = (read_addr == NUM_F_BLOCKS-1) && down_ready;
+
+  logic write_complete;
+  assign write_complete = up_valid && up_is_hash;
+
+  always_ff @(posedge clk) begin 
+    if (rst) begin 
+      state <= RECV_EMPTY;
+    end else if (en) begin 
+      case (state)
+        // write_complete, up_ghash_correct, read_complete
+        RECV_FALLBACK: begin 
+          case ({write_complete, read_complete}) 
+            2'11: begin 
+              p_recv_q_send <= ~p_recv_q_send;
+              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+            end
+            2'10: state <= up_ghash_correct ? VALID_FALLBACK : INVALID_FALLBACK;
+            2'01: state <= RECV_EMPTY;
+            default:
+          endcase
+        end
+        RECV_SENDING: begin 
+          case ({write_complete, read_complete}) 
+            2'11: begin 
+              p_recv_q_send <= ~p_recv_q_send;
+              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+            end
+            2'10: state <= up_ghash_correct ? VALID_SENDING : INVALID_SENDING;
+            2'01: state <= RECV_EMPTY;
+            default:
+          endcase
+        end
+        RECV_EMPTY: begin 
+          case ({write_complete, read_complete}) 
+            2'11: begin 
+              p_recv_q_send <= ~p_recv_q_send;
+              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+            end
+            2'10: begin 
+              p_recv_q_send <= ~p_recv_q_send;
+              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+            end
+            2'01: state <= RECV_EMPTY; // impossible?
+            default:
+          endcase
+        end
+        INVALID_FALLBACK: begin 
+          case ({write_complete, read_complete}) 
+            2'11: begin 
+              p_recv_q_send <= ~p_recv_q_send;
+              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+            end
+            // TODO: how to handle impossible case?
+            2'10: state <= up_ghash_correct ? VALID_FALLBACK : INVALID_FALLBACK; // impossible?
+            2'01: begin 
+              p_recv_q_send <= ~p_recv_q_send;
+              state <= RECV_FALLBACK;
+            end
+            default:
+          endcase
+        end
+        INVALID_SENDING: begin 
+          case ({write_complete, read_complete}) 
+            2'11: begin 
+              p_recv_q_send <= ~p_recv_q_send;
+              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+            end
+            // TODO: how to handle impossible case?
+            2'10: state <= up_ghash_correct ? VALID_SENDING : INVALID_SENDING; // impossible?
+            2'01: begin 
+              p_recv_q_send <= ~p_recv_q_send;
+              state <= RECV_FALLBACK;
+            end
+            default:
+          endcase
+        end
+        VALID_FALLBACK: begin 
+          case ({write_complete, read_complete}) 
+            2'11: begin 
+              p_recv_q_send <= ~p_recv_q_send;
+              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+            end
+            // TODO: how to handle impossible case?
+            2'10: state <= up_ghash_correct ? VALID_FALLBACK : INVALID_FALLBACK; // impossible?
+            2'01: begin 
+              p_recv_q_send <= ~p_recv_q_send;
+              state <= RECV_SENDING;
+            end
+            default:
+          endcase
+        end
+        VALID_SENDING: begin 
+          case ({write_complete, read_complete}) 
+            2'11: begin 
+              p_recv_q_send <= ~p_recv_q_send;
+              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+            end
+            // TODO: how to handle impossible case?
+            2'10: state <= up_ghash_correct ? VALID_SENDING : INVALID_SENDING; // impossible?
+            2'01: begin 
+              p_recv_q_send <= ~p_recv_q_send;
+              state <= RECV_SENDING;
+            end
+            default:
+          endcase
+        end
+      endcase
+    end
+  end
+
+  localparam BRAM_ADDR_WIDTH = $clog2(NUM_F_BLOCKS);
+
+  // 1 if P is receiving and Q is sending, 0 otherwise 
+  logic p_recv_q_send;
+
+  assign ready = (state == RECV_FALLBACK) || (state == RECV_SENDING) || (state == RECV_EMPTY);
+
+  logic write_F_block;
+  assign write_F_block = ready && up_valid && (!up_is_hash);
+
+  logic wep, weq;
+
+  assign wep = write_F_block && p_recv_q_send;
+  assign weq = write_F_block && (!p_recv_q_send);
+
+  logic bram_read_valid;
+  assign bram_read_valid = down_ready && (state != RECV_EMPTY);
+
+  logic [128:0] p_out, q_out;
+  logic [BRAM_ADDR_WIDTH-1:0] write_addr, read_addr;
+  logic [128:0] data_in;
+  assign data_in = {up_data, up_tlast};
+
+  evt_counter #(
+    .MAX_COUNT(NUM_F_BLOCKS)
+  ) write_ctr (
+    .clk(clk), .rst(rst), .evt(write_F_block), .count(write_addr)
   );
 
-  endmodule
+  evt_counter #(
+    .MAX_COUNT(NUM_F_BLOCKS)
+  ) read_ctr (
+    .clk(clk), .rst(rst), .evt(bram_read_valid), .count(read_addr)
+  );
 
-  `default_nettype wire
+  bram_bank #(
+      .RAM_WIDTH(129), // {data, tlast}
+      .RAM_DEPTH(NUM_F_BLOCKS)) 
+  bank_p (
+      .clk(clk),
+      .rst(rst),
+      .wen(wep),
+      .write_addr(write_addr), 
+      .read_addr(read_addr),
+      .write_in(data_in),
+      .read_out(p_out)
+  );
+
+  bram_bank #(
+      .RAM_WIDTH(129), 
+      .RAM_DEPTH(NUM_F_BLOCKS)) 
+  bank_q (
+      .clk(clk),
+      .rst(rst),
+      .wen(weq),
+      .write_addr(write_addr), 
+      .read_addr(read_addr),
+      .write_in(data_in),
+      .read_out(q_out)
+  );
+
+  logic use_fallback;
+  assign use_fallback = (state == RECV_FALLBACK) || 
+    (state == INVALID_FALLBACK) || 
+    (state == VALID_FALLBACK);
+
+  logic bram_read_valid_post_bram;
+  logic use_fallback_post_bram;
+  logic p_recv_q_send_post_bram;
+
+  delay #(
+    .DELAY(2),
+    .WIDTH(3)
+  ) state_pipeline (
+    // en is ALWAYS HIGH to be in lockstep with BRAMs, 
+    // which are also always enabled
+    .clk(clk), .en(1'b1), 
+    .din({bram_read_valid, p_recv_q_send, use_fallback}),
+    .dout({bram_read_out_valid, p_recv_q_send_post_bram, use_fallback_post_bram})
+  );
+
+  // display magenta if the data is bad
+  logic [127:0] fallback_data = 127'hf81f_f81f_f81f_f81f_f81f_f81f_f81f_f81f;
+
+  logic fifo_in;
+  assign fifo_in = use_fallback_post_bram ? fallback_data : 
+    (p_recv_q_send_post_bram ? q_out : p_out);
+
+  logic fifo_empty;
+
+  command_fifo #(
+    .DEPTH(4)
+    .WIDTH(129)
+  ) read_output_fifo (
+    .clk(clk), .rst(rst), 
+    .write(bram_read_valid_post_bram), 
+    .command_in(fifo_in),
+    .full(),
+    .command_out(data_out),
+    .read(1'b1),
+    .empty(fifo_empty)
+  );
+
+  assign valid = !empty;
+
+endmodule
+
+`default_nettype wire
