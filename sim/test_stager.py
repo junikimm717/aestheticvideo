@@ -21,26 +21,93 @@ from utils import reset, aes128_encrypt, full_aes
 
 test_file = os.path.basename(__file__).replace(".py", "")
 NUM_F_BLOCKS = 7
+FALLBACK = 0xf81f_f81f_f81f_f81f_f81f_f81f_f81f_f81f;
 
-async def send_data(dut):
-    pass
+def drive(dut, data, tlast, is_G, ghash_correct):
+    dut.up_data.value = data
+    dut.up_tlast.value = tlast
+    dut.up_is_G_block.value = is_G
+    dut.up_ghash_correct.value = ghash_correct
 
-async def record_output(dut):
-    pass
+def make_segment():
+    data = [getrandbits(128) for _ in range(NUM_F_BLOCKS)]
+    tlasts = [random.randint(0, 1) for _ in range(NUM_F_BLOCKS)]
+    is_correct = random.randint(0, 1)
+    return data, tlasts, is_correct
 
-def sample(dut):
-    return (
-        dut.data_out.value, 
-        dut.out_is_G_block.value, 
-        dut.out_ghash_correct.value, 
-        dut.tlast.value
-    )
+class StagerHarness:
+
+    def __init__(self, n_segments: int) -> None:
+        self.n_segments = n_segments
+        self.segments = [make_segment() for i in range(n_segments)]
+        self.queue = [] # data, tlast, is_g, correct
+        for s in self.segments:
+            for d, tlast in zip(s[0], s[1]): # data, tlasts
+                self.queue.append((d, tlast, 0, random.randint(0, 1)))
+            self.queue.append((getrandbits(128), random.randint(0, 1), 1, s[2]))
+        self.cur_idx = 0
+        self.up_valid = 1
+        self.down_ready = 1
+        self.samples = []
+
+    def on_rising_edge(self, dut) -> bool:
+        if self.cur_idx >= len(self.queue):
+            dut.up_valid.value = 0
+            return True
+        d, tlast, is_G, correct = self.queue[self.cur_idx]
+        drive(dut, d, tlast, is_G, correct)
+        dut.up_valid.value = self.up_valid
+        dut.down_ready.value = self.down_ready
+        if self.up_valid and (dut.ready.value == 1):
+            self.cur_idx += 1 # handshake!
+
+        return False
+
+    def sample(self, dut):
+        if (dut.valid.value == 1) and self.down_ready:
+            # handshake!
+            dout = dut.data_out.value
+            tlast = dut.tlast.value
+            self.samples.append((dout, tlast))
+
+    def check(self):
+        sample_idx = 0
+        assert len(self.samples) == self.n_segments * NUM_F_BLOCKS
+        print(len(self.samples))
+        for s in self.segments:
+            if s[2]: 
+                for d, tlast in zip(s[0], s[1]): # data, tlasts
+                    dout, tout = self.samples[sample_idx]
+                    assert d == dout
+                    assert tlast == tout
+                    sample_idx += 1
+            else:
+                for d, tlast in zip(s[0], s[1]): # data, tlasts
+                    dout, tout = self.samples[sample_idx]
+                    assert dout == FALLBACK
+                    assert tlast == tout
+                    sample_idx += 1
 
 @cocotb.test()
 async def test_stager(dut):
     cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
 
-    await ClockCycles(dut.clk, 100)
+    # basic test
+    await reset(dut.rst, dut.clk)
+    harness = StagerHarness(10)
+
+    finished = False
+    for i in range(1000):
+        done = harness.on_rising_edge(dut)
+        if done: finished = True
+        await ReadOnly()
+        harness.sample(dut)
+        await ClockCycles(dut.clk, 1)
+
+    assert finished, "Stalled for too long"
+
+    harness.check()
+    await ClockCycles(dut.clk, 3)
 
 def test_runner():
     """Simulate the encryptor using the Python runner."""

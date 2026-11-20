@@ -249,6 +249,7 @@ module decryptor_stager #(
   always_ff @(posedge clk) begin 
     if (rst) begin 
       state <= RECV_EMPTY;
+      p_recv_q_send <= 1'b0;
     end else begin // we always update our state regardless of valid/ready
       case (state)
         // write_complete, up_ghash_correct, read_complete
@@ -430,9 +431,12 @@ module decryptor_stager #(
   // display magenta if the data is bad
   logic [127:0] fallback_data = 128'hf81f_f81f_f81f_f81f_f81f_f81f_f81f_f81f;
 
+  logic [128:0] bram_out;
+  assign bram_out = p_recv_q_send_post_bram ? q_out : p_out;
+
+  // only replace the data with fallback, tlast still goes through!
   logic [128:0] fifo_in;
-  assign fifo_in = use_fallback_post_bram ? fallback_data : 
-    (p_recv_q_send_post_bram ? q_out : p_out);
+  assign fifo_in = use_fallback_post_bram ? {fallback_data, bram_out[0]} : bram_out;
 
   logic fifo_empty;
 

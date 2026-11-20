@@ -55,6 +55,7 @@ def clear_inputs(dut, secret):
 
 
 def check_beats(data, beats, tlasts, ghash_correct, check_data=True, stall_len=0):
+    assert len(beats) == len(data) + 1
     if check_data:
         for i in range(len(data)-1):
             dout, is_g, correct, tlast = beats[i]
