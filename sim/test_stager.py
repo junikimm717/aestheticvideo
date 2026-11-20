@@ -224,6 +224,12 @@ async def test_stager(dut):
 
     print('# distinct state transitions seen: ', len(seen_state_transitions))
     print(seen_state_transitions)
+    assert len(seen_state_transitions) == 14
+    # NOTE: this is NOT including impossible cases or self loops!
+    # read end /write end simultaneous: RF and RS swap (2)
+    # read end only: all except RE go to new state (6)
+    # write end only: RE can go to RF/RS, RF to IF/VF, RS to IS/VS (6)
+    # so in total 14
 
 def test_runner():
     """Simulate the encryptor using the Python runner."""

@@ -277,7 +277,7 @@ module decryptor_stager #(
         end
         RECV_EMPTY: begin 
           case ({write_complete, read_complete}) 
-            2'b11: begin 
+            2'b11: begin // impossible?
               p_recv_q_send <= ~p_recv_q_send;
               state <= stager_state'(up_ghash_correct ? RECV_SENDING : RECV_FALLBACK); 
             end
@@ -291,7 +291,7 @@ module decryptor_stager #(
         end
         INVALID_FALLBACK: begin 
           case ({write_complete, read_complete}) 
-            2'b11: begin 
+            2'b11: begin // impossible?
               p_recv_q_send <= ~p_recv_q_send;
               state <= stager_state'(up_ghash_correct ? RECV_SENDING : RECV_FALLBACK); 
             end
@@ -306,7 +306,7 @@ module decryptor_stager #(
         end
         INVALID_SENDING: begin 
           case ({write_complete, read_complete}) 
-            2'b11: begin 
+            2'b11: begin // impossible?
               p_recv_q_send <= ~p_recv_q_send;
               state <= stager_state'(up_ghash_correct ? RECV_SENDING : RECV_FALLBACK); 
             end
@@ -321,7 +321,7 @@ module decryptor_stager #(
         end
         VALID_FALLBACK: begin 
           case ({write_complete, read_complete}) 
-            2'b11: begin 
+            2'b11: begin // impossible?
               p_recv_q_send <= ~p_recv_q_send;
               state <= stager_state'(up_ghash_correct ? RECV_SENDING : RECV_FALLBACK); 
             end
@@ -336,7 +336,7 @@ module decryptor_stager #(
         end
         VALID_SENDING: begin 
           case ({write_complete, read_complete}) 
-            2'b11: begin 
+            2'b11: begin // impossible?
               p_recv_q_send <= ~p_recv_q_send;
               state <= stager_state'(up_ghash_correct ? RECV_SENDING : RECV_FALLBACK); 
             end
