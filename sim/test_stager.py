@@ -53,22 +53,26 @@ class StagerHarness:
     def on_rising_edge(self, dut) -> bool:
         if self.cur_idx >= len(self.queue):
             dut.up_valid.value = 0
+            dut.down_ready.value = self.down_ready
             return True
         d, tlast, is_G, correct = self.queue[self.cur_idx]
         drive(dut, d, tlast, is_G, correct)
         dut.up_valid.value = self.up_valid
         dut.down_ready.value = self.down_ready
-        if self.up_valid and (dut.ready.value == 1):
-            self.cur_idx += 1 # handshake!
-
         return False
 
+    # NOTE: must be called after ReadOnly()!
     def sample(self, dut):
         if (dut.valid.value == 1) and self.down_ready:
             # handshake!
             dout = dut.data_out.value
             tlast = dut.tlast.value
             self.samples.append((dout, tlast))
+
+        # we have to put this here otherwise dut.ready 
+        # might not be correct
+        if self.up_valid and (dut.ready.value == 1):
+            self.cur_idx += 1 # handshake!
 
     def check(self):
         sample_idx = 0
@@ -77,16 +81,32 @@ class StagerHarness:
         for s in self.segments:
             if s[2]: 
                 for d, tlast in zip(s[0], s[1]): # data, tlasts
+                    # print('checking', sample_idx)
                     dout, tout = self.samples[sample_idx]
                     assert d == dout
                     assert tlast == tout
                     sample_idx += 1
             else:
                 for d, tlast in zip(s[0], s[1]): # data, tlasts
+                    # print('checking', sample_idx)
                     dout, tout = self.samples[sample_idx]
                     assert dout == FALLBACK
                     assert tlast == tout
                     sample_idx += 1
+
+class Staller():
+
+    def __init__(self, segment_lengths) -> None:
+        self.lens = segment_lengths
+        self.timer = 0
+        self.cur = 1
+
+    def next(self) -> int:
+        if self.timer == 0:
+            self.cur = 1 - self.cur
+            self.timer = random.choice(self.lens)
+        self.timer -= 1
+        return self.cur
 
 @cocotb.test()
 async def test_stager(dut):
@@ -97,7 +117,7 @@ async def test_stager(dut):
     harness = StagerHarness(10)
 
     finished = False
-    for i in range(1000):
+    for i in range(100):
         done = harness.on_rising_edge(dut)
         if done: finished = True
         await ReadOnly()
@@ -108,6 +128,102 @@ async def test_stager(dut):
 
     harness.check()
     await ClockCycles(dut.clk, 3)
+
+    # up_valid stalls
+    await reset(dut.rst, dut.clk)
+    harness = StagerHarness(10)
+
+    done_timer = 50
+    while done_timer >= 0:
+        harness.up_valid = 1 - min(random.randint(0, 9), 1) # 1/10th chance of valid
+        done = harness.on_rising_edge(dut)
+        if done: done_timer -= 1
+        await ReadOnly()
+        harness.sample(dut)
+        await ClockCycles(dut.clk, 1)
+
+    harness.check()
+    await ClockCycles(dut.clk, 3)
+
+    # down_ready stalls
+    await reset(dut.rst, dut.clk)
+    n_segments = 10
+    harness = StagerHarness(n_segments)
+
+    for i in range(1000):
+        if len(harness.samples) >= NUM_F_BLOCKS * harness.n_segments: break
+        harness.down_ready = 1 - min(random.randint(0, 2), 1) # 1/3rd chance of ready
+        done = harness.on_rising_edge(dut)
+        await ReadOnly()
+        harness.sample(dut)
+        await ClockCycles(dut.clk, 1)
+    else:
+        assert False
+
+    await ClockCycles(dut.clk, 3)
+
+    harness.check()
+    await ClockCycles(dut.clk, 3)
+
+    # bring on hell! 
+    stall_lens_up = [1, 1, 1, 1, 1, 2, 4, 8, 16, 31, 55]
+    stall_lens_down = [1, 1, 1, 1, 3, 7, 61]
+    seen_state_transitions = set()
+
+    await reset(dut.rst, dut.clk)
+    ready_staller = Staller(stall_lens_up)
+    valid_staller = Staller(stall_lens_down)
+
+    harness = StagerHarness(1000)
+    last_state = None
+    for i in range(100000):
+        if len(harness.samples) >= NUM_F_BLOCKS * harness.n_segments: break
+        harness.up_valid = valid_staller.next()
+        harness.down_ready = ready_staller.next()
+        done = harness.on_rising_edge(dut)
+        await ReadOnly()
+        harness.sample(dut)
+        state = dut.state.value 
+        if last_state is not None and last_state != state:
+            seen_state_transitions.add((last_state, state))
+        last_state = state
+        await ClockCycles(dut.clk, 1)
+    else:
+        assert False
+
+    await ClockCycles(dut.clk, 3)
+
+    harness.check()
+    await reset(dut.rst, dut.clk)
+    await ClockCycles(dut.clk, 3)
+
+    ready_staller = Staller([20])
+    valid_staller = Staller([21])
+
+    harness = StagerHarness(1000)
+    last_state = None
+    for i in range(100000):
+        if len(harness.samples) >= NUM_F_BLOCKS * harness.n_segments: break
+        harness.up_valid = valid_staller.next()
+        harness.down_ready = ready_staller.next()
+        done = harness.on_rising_edge(dut)
+        await ReadOnly()
+        harness.sample(dut)
+        state = dut.state.value 
+        if last_state is not None and last_state != state:
+            seen_state_transitions.add((last_state, state))
+        last_state = state
+        await ClockCycles(dut.clk, 1)
+    else:
+        assert False
+
+    await ClockCycles(dut.clk, 3)
+
+    harness.check()
+    await ClockCycles(dut.clk, 3)
+
+    print('# distinct state transitions seen: ', len(seen_state_transitions))
+    print(seen_state_transitions)
 
 def test_runner():
     """Simulate the encryptor using the Python runner."""

@@ -449,7 +449,7 @@ module decryptor_stager #(
     .command_in(fifo_in),
     .full(),
     .command_out({data_out, tlast}),
-    .read(1'b1),
+    .read(down_ready),
     .empty(fifo_empty)
   );
 
