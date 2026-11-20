@@ -162,7 +162,7 @@ module sender_top_level(
     always_ff @(posedge clk_controller )begin
         sys_rst_controller_buf <= {btn[0], sys_rst_controller_buf[1]};
     end
-    assign sys_rst_controller = sys_rst_controller_buf[0];
+    assign sys_rst_controller = sys_rst_controller_buf[0] || !lab06_clk_locked;
 
     always_ff @(posedge clk_camera) begin
         camera_d_buf <= {camera_d, camera_d_buf[1]};
@@ -390,21 +390,14 @@ module sender_top_level(
 
     // TODO: wire ECC once we understand the error characteristics.
 
-    // send_d[4:0] => copi
-    // send_d[5]   => cs
-    // send_d[6]   => dclk
-    // send_ready  = receiver's ready, driven by the receiver (pmodb[7])
-    // we send every word as  {is_hash, tlast, data[127:0]}
-    localparam SPI_WORD_WIDTH = 128 + 2;
-    localparam SPI_COPI_WIRES = 5;
+    // TODO: dclk period should be dynamically adjustable with switches
     localparam SPI_DCLK_PERIOD = 10;
 
-    logic [SPI_COPI_WIRES-1:0] spi_copi;
+    logic [constants::SPI_COPI_WIRES-1:0] spi_copi;
     logic                      spi_cs;
     logic                      spi_dclk;
 
-    // Ooops we kinda have to make sure we don't get metastability; we might get
-    // some dropping though but hopefully the SPI is the main bottleneck.
+    // ensure no metastability
     logic [1:0] send_ready_buf;
     always_ff @(posedge sender_clk) begin
         send_ready_buf <= {send_ready, send_ready_buf[1]};
@@ -412,8 +405,8 @@ module sender_top_level(
 
     // UPSTREAM: serializer
     spi_con #(
-        .DATA_WIDTH(SPI_WORD_WIDTH),
-        .NUM_COPI_WIRES(SPI_COPI_WIRES),
+        .DATA_WIDTH(constants::SPI_WORD_WIDTH),
+        .NUM_COPI_WIRES(constants::SPI_COPI_WIRES),
         .DATA_CLK_PERIOD(SPI_DCLK_PERIOD)
     ) spi_out (
         .clk(sender_clk),

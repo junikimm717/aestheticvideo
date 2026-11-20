@@ -10,6 +10,7 @@
 
 module clockdomain_fifo
   #(parameter DEPTH=128, 
+    parameter DATA_WIDTH=128, 
     parameter PROGFULL_DEPTH=12)
   (
    input wire 		sender_rst,
@@ -41,7 +42,7 @@ module clockdomain_fifo
       .PROG_FULL_THRESH(DEPTH-PROGFULL_DEPTH),          // DECIMAL
       .RELATED_CLOCKS(0),             // DECIMAL
       .SIM_ASSERT_CHK(0),             // DECIMAL; 0=disable simulation messages, 1=enable simulation messages
-      .TDATA_WIDTH(128),               // DECIMAL
+      .TDATA_WIDTH(DATA_WIDTH),               // DECIMAL
       .USE_ADV_FEATURES("0202")      // String
    )
    xpm_fifo_axis_inst (

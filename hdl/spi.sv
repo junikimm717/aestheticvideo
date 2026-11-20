@@ -75,8 +75,7 @@ endmodule
 module spi_per
     #(
         parameter DATA_WIDTH = 200, // TODO: change to however many bits the ECC's output is
-        parameter NUM_COPI_WIRES = 5,
-        parameter DATA_CLK_PERIOD = 10
+        parameter NUM_COPI_WIRES = 5
     )
     (
         input wire clk,

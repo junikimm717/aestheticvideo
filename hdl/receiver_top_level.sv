@@ -46,13 +46,12 @@ module receiver_top_level(
     assign ss0_c = 7'h7F;
     assign ss1_c = 7'h7F;
 
-    // TODO(receiver): drive this from spi_per's ready when receiver gets wired.
-    assign receive_ready = 1'b0;
+    // ------------------- CLOCK / RESET SINGALS -------------------
 
-    // Clock and Reset Signals
     logic          sys_rst_receiver;
     logic          sys_rst_pixel;
     logic          sys_rst_controller;
+    logic          sys_rst_200mhz;
 
     // camera clock just becomes a reference 200mhz clock for the ddr3.
     logic          clk_200mhz;
@@ -132,6 +131,7 @@ module receiver_top_level(
     logic           sys_rst_receiver_buf [1:0];
     logic           sys_rst_pixel_buf [1:0];
     logic           sys_rst_controller_buf [1:0];
+    logic           sys_rst_200mhz_buf [1:0];
 
     always_ff @(posedge clk_pixel )begin
         sys_rst_pixel_buf <= {btn[0], sys_rst_pixel_buf[1]};
@@ -141,13 +141,80 @@ module receiver_top_level(
     always_ff @(posedge clk_controller )begin
         sys_rst_controller_buf <= {btn[0], sys_rst_controller_buf[1]};
     end
-    assign sys_rst_controller = sys_rst_controller_buf[0];
+    assign sys_rst_controller = sys_rst_controller_buf[0] || !ddr3_clk_locked;
 
     always_ff @(posedge receiver_clk) begin
         sys_rst_receiver_buf <= {btn[0], sys_rst_receiver_buf[1]};
     end
-
     assign sys_rst_receiver = sys_rst_receiver_buf[0] || !receiver_clk_locked;
+
+    always_ff @(posedge clk_200mhz) begin
+        sys_rst_200mhz_buf <= {btn[0], sys_rst_200mhz_buf[1]};
+    end
+    assign sys_rst_200mhz = sys_rst_200mhz_buf[0] || !clk_200mhz_locked;
+
+    // ---------------- BEGIN RECEIVER PIPELINE ---------------- 
+    // ---------------vvv CLK_200MHZ DOMAIN vvv-----------------
+
+    // pipeline spi input to avoid metastability 
+    logic dclk_stable, cs_stable;
+    logic [constants::SPI_COPI_WIRES-1:0] copi_stable;
+    delay #(
+      .WIDTH(1+1+constants::SPI_COPI_WIRES), .DELAY(2)
+    ) (
+      .clk(clk_200mhz), .en(1'b1), 
+      .din(receive_d), .dout({dclk_stable, cs_stable, copi_stable})
+    );
+
+    logic spi_to_decryptor_ready; // by downstream
+    logic spi_data_out_valid_spi_side; // to downstream
+    logic [constants::SPI_WORD_WIDTH-1:0] spi_data_out_spi_side; // to downstream
+    spi_per #(
+      .DATA_WIDTH(constants::SPI_WORD_WIDTH),
+      .NUM_COPI_WIRES(constants::SPI_COPI_WIRES)
+    ) spi_in (
+      .clk(clk_200mhz), .rst(sys_rst_200mhz),
+      .cs(cs_stable), .copi(copi_stable), .dclk(dclk_stable), 
+      .down_ready(spi_to_decryptor_ready),
+
+      .data_out_valid(spi_data_out_valid_spi_side),
+      .data_out(spi_data_out_spi_side),
+      .ready(receive_ready)
+    );
+
+    // UPSTREAM: spi_in
+    logic decryptor_ready; // by downstream
+    logic spi_to_decryptor_valid; // to downstream
+    logic spi_to_decryptor_data_out; // to downstream
+
+    // we can't break apart anything yet, since we will have
+    // the ecc in here eventually. Everything goes through the fifo, 
+    // tlast signal is folded into data
+    clockdomain_fifo #(
+      .DEPTH(32),
+      .DATA_WIDTH(constants::SPI_WORD_WIDTH), 
+      .PROGFULL_DEPTH(8) // this is not actually relevant
+    ) spi_to_decryptor (
+      .sender_rst(sys_rst_200mhz),
+      .sender_clk(clk_200mhz),
+      .sender_axis_tvalid(spi_data_out_valid_spi_side),
+      .sender_axis_tready(spi_to_decryptor_ready),
+      .sender_axis_tdata(spi_data_out_spi_side),
+      .sender_axis_tlast(1'b0),
+      .sender_axis_prog_full(),
+    // ---------------^^^ CLK_200MHZ DOMAIN ^^^-----------------
+    // --------------vvv RECEIVER_CLK DOMAIN vvv----------------
+      .receiver_rst(sys_rst_receiver_buf),
+      .receiver_clk(receiver_clk),
+      .receiver_axis_tvalid(spi_to_decryptor_valid),
+      .receiver_axis_tready(decryptor_ready),
+      .receiver_axis_tdata(spi_to_decryptor_data_out),
+      .receiver_axis_tlast(1'b0),
+      .receiver_axis_prog_empty()
+    );
+
+    // --------------^^^ RECEIVER_CLK DOMAIN ^^^----------------
+    // -------------vvv CLK_CONTROLLER DOMAIN vvv---------------
 
     logic [10:0]    camera_h_count;
     logic [9:0]     camera_v_count;
