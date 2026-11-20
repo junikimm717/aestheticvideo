@@ -29,6 +29,7 @@ module clockdomain_fifo
    output logic 	receiver_axis_prog_empty
    );
 
+   // width has to be a multiple of 8 for IP to work
    localparam DATA_WIDTH_ROUNDED = 8*((DATA_WIDTH+7)/8);
   
    xpm_fifo_axis #(

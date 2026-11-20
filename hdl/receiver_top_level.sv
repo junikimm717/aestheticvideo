@@ -283,7 +283,7 @@ module receiver_top_level(
       .up_ghash_correct(decyrptor_ghash_correct),
 
       .up_valid(decryptor_data_out_valid),
-      .down_ready(),
+      .down_ready(fb_chunk_in_tready),
       .ready(stager_ready),
       .valid(stager_data_out_valid),
 
