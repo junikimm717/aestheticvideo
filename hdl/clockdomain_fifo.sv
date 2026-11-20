@@ -29,6 +29,7 @@ module clockdomain_fifo
    output logic 	receiver_axis_prog_empty
    );
 
+   localparam DATA_WIDTH_ROUNDED = 8*((DATA_WIDTH+7)/8);
   
    xpm_fifo_axis #(
       .CASCADE_HEIGHT(0),             // DECIMAL
@@ -42,7 +43,7 @@ module clockdomain_fifo
       .PROG_FULL_THRESH(DEPTH-PROGFULL_DEPTH),          // DECIMAL
       .RELATED_CLOCKS(0),             // DECIMAL
       .SIM_ASSERT_CHK(0),             // DECIMAL; 0=disable simulation messages, 1=enable simulation messages
-      .TDATA_WIDTH(DATA_WIDTH),               // DECIMAL
+      .TDATA_WIDTH(DATA_WIDTH_ROUNDED),               // DECIMAL
       .USE_ADV_FEATURES("0202")      // String
    )
    xpm_fifo_axis_inst (

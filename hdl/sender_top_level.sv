@@ -299,6 +299,9 @@ module sender_top_level(
         .sender_axis_tdata(chunk_out_data),
         .sender_axis_tlast(chunk_out_tlast),
         .sender_axis_prog_full(),
+    // ------------------^^^ CLK_PIXEL DOMAIN ^^^-----------------
+    // ------------------ BEGIN SENDER PIPELINE -----------------
+    // -----------------vvv SENDER_CLK DOMAIN vvv-----------------
         .receiver_clk(sender_clk),
         .receiver_axis_tvalid(chunk_tvalid),
         .receiver_axis_tready(chunk_tready),
@@ -306,8 +309,6 @@ module sender_top_level(
         .receiver_axis_tlast(chunk_tlast),
         .receiver_axis_prog_empty()
     );
-
-    // everything from here to send_d runs on sender_clk
 
     logic [127:0] secret;
     logic [127:0] hash_secret;
@@ -424,6 +425,9 @@ module sender_top_level(
     always_ff @(posedge sender_clk) begin
         send_d <= {spi_dclk, spi_cs, spi_copi};
     end
+
+    // -----------------^^^ SENDER_CLK DOMAIN ^^^-----------------
+    // ------------------- END SENDER PIPELINE ------------------
 
     // ---------------------------------------------
     // Display stuff
