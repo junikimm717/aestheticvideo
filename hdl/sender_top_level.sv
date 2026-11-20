@@ -398,6 +398,20 @@ module sender_top_level(
     logic                      spi_cs;
     logic                      spi_dclk;
 
+    // convenience so we make sure our wires are *actually correct*!
+    logic [129:0] spi_debug;
+    // should read ABCDE on seven seg display, any permutation is a wrong wiring
+    assign spi_debug = 129'b1_0000_1_0000_1_0000_0
+                    + 129'b1_0000_1_0000_0_0000_1_0
+                   + 129'b1_0000_1_0000_0_0000_0_00
+                  + 129'b1_0000_0_0000_1_0000_1_000
+                 + 129'b1_0000_0_0000_1_0000_0_0000;
+
+    logic [129:0] spi_in;
+    logic         spi_in_valid;
+    assign spi_in = sw[1] ? {ser_is_hash, ser_tlast, ser_data} : spi_debug;
+    assign spi_in_valid = sw[1] ? ser_valid : 1'b1;
+
     // ensure no metastability
     logic [1:0] send_ready_buf;
     always_ff @(posedge sender_clk) begin
@@ -412,8 +426,8 @@ module sender_top_level(
     ) spi_out (
         .clk(sender_clk),
         .rst(sys_rst_crypto),
-        .data_in({ser_is_hash, ser_tlast, ser_data}),
-        .data_in_valid(ser_valid),
+        .data_in(spi_in),
+        .data_in_valid(spi_in_valid),
         .receiver_ready(send_ready_buf[0]),
         .ready(spi_ready),
         .copi(spi_copi),

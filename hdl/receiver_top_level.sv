@@ -41,11 +41,6 @@ module receiver_top_level(
     // shut up those RGBs
     assign rgb1 = 0; //rgb0 used for camera status
 
-    assign ss0_an = 4'b1111;
-    assign ss1_an = 4'b1111;
-    assign ss0_c = 7'h7F;
-    assign ss1_c = 7'h7F;
-
     // ------------------- CLOCK / RESET SINGALS -------------------
 
     logic          sys_rst_receiver;
@@ -206,11 +201,38 @@ module receiver_top_level(
     // --------------vvv RECEIVER_CLK DOMAIN vvv----------------
       .receiver_clk(receiver_clk),
       .receiver_axis_tvalid(spi_to_decryptor_valid),
-      .receiver_axis_tready(decryptor_ready),
+      .receiver_axis_tready(sw[1] ? decryptor_ready : 1'b1),
       .receiver_axis_tdata(spi_to_decryptor_data_out),
       .receiver_axis_tlast(1'b0),
       .receiver_axis_prog_empty()
     );
+
+    // convenience to check that our wires are correct (see sender)
+    logic [6:0] ss_c;
+    logic [constants::SPI_WORD_WIDTH-1:0] sd;
+    always_ff @(posedge receiver_clk) begin 
+      if (sys_rst_receiver) begin 
+        sd <= '0;
+      end else if (spi_to_decryptor_valid) begin 
+        sd <= spi_to_decryptor_data_out; 
+      end
+    end
+    seven_segment_controller ssc (
+      .clk(receiver_clk), 
+      .rst(sys_rst_receiver), 
+      .val({12'b0, 
+        // should read ABCDE, for wires in positions 43210 mod 5
+        sd[19], sd[14], sd[9], sd[4],
+        sd[18], sd[13], sd[8], sd[3],
+        sd[17], sd[12], sd[7], sd[2],
+        sd[16], sd[11], sd[6], sd[1],
+        sd[15], sd[10], sd[5], sd[0]
+      }),
+      .cat(ss_c),
+      .an({ss0_an, ss1_an})
+    );
+    assign ss0_c = sw[1] ? '0 : ss_c;
+    assign ss1_c = sw[1] ? '0 : ss_c;
 
     // TODO: wire up ECC once initial test is good
     logic [129:0] ecc_data_out;
