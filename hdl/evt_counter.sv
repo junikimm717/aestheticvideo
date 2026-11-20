@@ -1,4 +1,6 @@
+`timescale 1ns / 1ps
 `default_nettype none
+
 module evt_counter_32 #(
     parameter MAX_COUNT = (1 << 31)
 ) (

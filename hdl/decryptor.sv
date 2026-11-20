@@ -1,3 +1,4 @@
+`timescale 1ns / 1ps
 `default_nettype none
 
 module decryptor
@@ -231,129 +232,130 @@ module decryptor_stager #(
   } stager_state;
   stager_state state;
 
+  // 1 if P is receiving and Q is sending, 0 otherwise 
+  logic p_recv_q_send;
+
+  localparam BRAM_ADDR_WIDTH = $clog2(NUM_F_BLOCKS);
+  logic [BRAM_ADDR_WIDTH-1:0] write_addr, read_addr;
+
   // NOTE: We are reading from BRAM into downstream!
   // Upstream -> (write) BRAM (read) -> Downstream
   logic read_complete;
   assign read_complete = (read_addr == NUM_F_BLOCKS-1) && down_ready;
 
   logic write_complete;
-  assign write_complete = up_valid && up_is_hash;
+  assign write_complete = up_valid && up_is_G_block;
 
   always_ff @(posedge clk) begin 
     if (rst) begin 
       state <= RECV_EMPTY;
-    end else if (en) begin 
+    end else begin // we always update our state regardless of valid/ready
       case (state)
         // write_complete, up_ghash_correct, read_complete
         RECV_FALLBACK: begin 
           case ({write_complete, read_complete}) 
-            2'11: begin 
+            2'b11: begin 
               p_recv_q_send <= ~p_recv_q_send;
-              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+              state <= stager_state'(up_ghash_correct ? RECV_SENDING : RECV_FALLBACK); 
             end
-            2'10: state <= up_ghash_correct ? VALID_FALLBACK : INVALID_FALLBACK;
-            2'01: state <= RECV_EMPTY;
-            default:
+            2'b10: state <= stager_state'(up_ghash_correct ? VALID_FALLBACK : INVALID_FALLBACK);
+            2'b01: state <= RECV_EMPTY;
+            default: ;
           endcase
         end
         RECV_SENDING: begin 
           case ({write_complete, read_complete}) 
-            2'11: begin 
+            2'b11: begin 
               p_recv_q_send <= ~p_recv_q_send;
-              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+              state <= stager_state'(up_ghash_correct ? RECV_SENDING : RECV_FALLBACK); 
             end
-            2'10: state <= up_ghash_correct ? VALID_SENDING : INVALID_SENDING;
-            2'01: state <= RECV_EMPTY;
-            default:
+            2'b10: state <= stager_state'(up_ghash_correct ? VALID_SENDING : INVALID_SENDING);
+            2'b01: state <= RECV_EMPTY;
+            default: ;
           endcase
         end
         RECV_EMPTY: begin 
           case ({write_complete, read_complete}) 
-            2'11: begin 
+            2'b11: begin 
               p_recv_q_send <= ~p_recv_q_send;
-              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+              state <= stager_state'(up_ghash_correct ? RECV_SENDING : RECV_FALLBACK); 
             end
-            2'10: begin 
+            2'b10: begin 
               p_recv_q_send <= ~p_recv_q_send;
-              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+              state <= stager_state'(up_ghash_correct ? RECV_SENDING : RECV_FALLBACK); 
             end
-            2'01: state <= RECV_EMPTY; // impossible?
-            default:
+            2'b01: state <= RECV_EMPTY; // impossible?
+            default: ;
           endcase
         end
         INVALID_FALLBACK: begin 
           case ({write_complete, read_complete}) 
-            2'11: begin 
+            2'b11: begin 
               p_recv_q_send <= ~p_recv_q_send;
-              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+              state <= stager_state'(up_ghash_correct ? RECV_SENDING : RECV_FALLBACK); 
             end
             // TODO: how to handle impossible case?
-            2'10: state <= up_ghash_correct ? VALID_FALLBACK : INVALID_FALLBACK; // impossible?
-            2'01: begin 
+            2'b10: state <= stager_state'(up_ghash_correct ? VALID_FALLBACK : INVALID_FALLBACK); // impossible?
+            2'b01: begin 
               p_recv_q_send <= ~p_recv_q_send;
               state <= RECV_FALLBACK;
             end
-            default:
+            default: ;
           endcase
         end
         INVALID_SENDING: begin 
           case ({write_complete, read_complete}) 
-            2'11: begin 
+            2'b11: begin 
               p_recv_q_send <= ~p_recv_q_send;
-              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+              state <= stager_state'(up_ghash_correct ? RECV_SENDING : RECV_FALLBACK); 
             end
             // TODO: how to handle impossible case?
-            2'10: state <= up_ghash_correct ? VALID_SENDING : INVALID_SENDING; // impossible?
-            2'01: begin 
+            2'b10: state <= stager_state'(up_ghash_correct ? VALID_SENDING : INVALID_SENDING); // impossible?
+            2'b01: begin 
               p_recv_q_send <= ~p_recv_q_send;
               state <= RECV_FALLBACK;
             end
-            default:
+            default: ;
           endcase
         end
         VALID_FALLBACK: begin 
           case ({write_complete, read_complete}) 
-            2'11: begin 
+            2'b11: begin 
               p_recv_q_send <= ~p_recv_q_send;
-              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+              state <= stager_state'(up_ghash_correct ? RECV_SENDING : RECV_FALLBACK); 
             end
             // TODO: how to handle impossible case?
-            2'10: state <= up_ghash_correct ? VALID_FALLBACK : INVALID_FALLBACK; // impossible?
-            2'01: begin 
+            2'b10: state <= stager_state'(up_ghash_correct ? VALID_FALLBACK : INVALID_FALLBACK); // impossible?
+            2'b01: begin 
               p_recv_q_send <= ~p_recv_q_send;
               state <= RECV_SENDING;
             end
-            default:
+            default: ;
           endcase
         end
         VALID_SENDING: begin 
           case ({write_complete, read_complete}) 
-            2'11: begin 
+            2'b11: begin 
               p_recv_q_send <= ~p_recv_q_send;
-              state <= up_ghash_correct ? RECV_SENDING : RECV_FALLBACK; 
+              state <= stager_state'(up_ghash_correct ? RECV_SENDING : RECV_FALLBACK); 
             end
             // TODO: how to handle impossible case?
-            2'10: state <= up_ghash_correct ? VALID_SENDING : INVALID_SENDING; // impossible?
-            2'01: begin 
+            2'b10: state <= stager_state'(up_ghash_correct ? VALID_SENDING : INVALID_SENDING); // impossible?
+            2'b01: begin 
               p_recv_q_send <= ~p_recv_q_send;
               state <= RECV_SENDING;
             end
-            default:
+            default: ;
           endcase
         end
       endcase
     end
   end
 
-  localparam BRAM_ADDR_WIDTH = $clog2(NUM_F_BLOCKS);
-
-  // 1 if P is receiving and Q is sending, 0 otherwise 
-  logic p_recv_q_send;
-
   assign ready = (state == RECV_FALLBACK) || (state == RECV_SENDING) || (state == RECV_EMPTY);
 
   logic write_F_block;
-  assign write_F_block = ready && up_valid && (!up_is_hash);
+  assign write_F_block = ready && up_valid && (!up_is_G_block);
 
   logic wep, weq;
 
@@ -364,7 +366,6 @@ module decryptor_stager #(
   assign bram_read_valid = down_ready && (state != RECV_EMPTY);
 
   logic [128:0] p_out, q_out;
-  logic [BRAM_ADDR_WIDTH-1:0] write_addr, read_addr;
   logic [128:0] data_in;
   assign data_in = {up_data, up_tlast};
 
@@ -423,32 +424,32 @@ module decryptor_stager #(
     // which are also always enabled
     .clk(clk), .en(1'b1), 
     .din({bram_read_valid, p_recv_q_send, use_fallback}),
-    .dout({bram_read_out_valid, p_recv_q_send_post_bram, use_fallback_post_bram})
+    .dout({bram_read_valid_post_bram, p_recv_q_send_post_bram, use_fallback_post_bram})
   );
 
   // display magenta if the data is bad
-  logic [127:0] fallback_data = 127'hf81f_f81f_f81f_f81f_f81f_f81f_f81f_f81f;
+  logic [127:0] fallback_data = 128'hf81f_f81f_f81f_f81f_f81f_f81f_f81f_f81f;
 
-  logic fifo_in;
+  logic [128:0] fifo_in;
   assign fifo_in = use_fallback_post_bram ? fallback_data : 
     (p_recv_q_send_post_bram ? q_out : p_out);
 
   logic fifo_empty;
 
   command_fifo #(
-    .DEPTH(4)
+    .DEPTH(4),
     .WIDTH(129)
   ) read_output_fifo (
     .clk(clk), .rst(rst), 
     .write(bram_read_valid_post_bram), 
     .command_in(fifo_in),
     .full(),
-    .command_out(data_out),
+    .command_out({data_out, tlast}),
     .read(1'b1),
     .empty(fifo_empty)
   );
 
-  assign valid = !empty;
+  assign valid = ~fifo_empty;
 
 endmodule
 

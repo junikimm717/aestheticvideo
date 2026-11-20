@@ -1,4 +1,6 @@
+`timescale 1ns / 1ps
 `default_nettype none
+
 module delay #(
     parameter int WIDTH = 8,
     parameter int DELAY = 2
@@ -24,18 +26,18 @@ endmodule
 // to pretend its one wide BRAM
 module bram_bank #(
   parameter int RAM_WIDTH = 129,
-  parameter int RAM_DEPTH = 80,
+  parameter int RAM_DEPTH = 80
 ) (
   input clk,
   input rst,
   input wen,
-  input [clogb2(RAM_DEPTH-1)-1:0] write_addr,  
-  input [clogb2(RAM_DEPTH-1)-1:0] read_addr, 
+  input [$clog2(RAM_DEPTH-1)-1:0] write_addr,  
+  input [$clog2(RAM_DEPTH-1)-1:0] read_addr, 
   input [RAM_WIDTH-1:0] write_in,
   output [RAM_WIDTH-1:0] read_out
 );
-  localparam int TOP_WIDTH = WIDTH / 2;
-  localparam int BOTTOM_WIDTH = WIDTH - TOP_WIDTH;
+  localparam int TOP_WIDTH = RAM_WIDTH / 2;
+  localparam int BOTTOM_WIDTH = RAM_WIDTH - TOP_WIDTH;
 
   logic [TOP_WIDTH-1:0]    read_out_top;
   logic [BOTTOM_WIDTH-1:0] read_out_bottom;
@@ -44,7 +46,7 @@ module bram_bank #(
   // NOTE: we use side A for write only, B for read only
   xilinx_true_dual_port_read_first_2_clock_ram #(
     .RAM_WIDTH(TOP_WIDTH), 
-    .RAM_DEPTH(DEPTH)) 
+    .RAM_DEPTH(RAM_DEPTH) 
   ) top_half (
     .addra(write_addr), 
     .clka(clk),
@@ -55,7 +57,7 @@ module bram_bank #(
     .rsta(rst),
     .douta(), // this side is always writeonly
     .addrb(read_addr),
-    .dinb(),
+    .dinb('0),
     .clkb(clk),
     .web(1'b0), // this side is always readonly
     .enb(1'b1),
@@ -66,7 +68,7 @@ module bram_bank #(
 
   xilinx_true_dual_port_read_first_2_clock_ram #(
     .RAM_WIDTH(BOTTOM_WIDTH), 
-    .RAM_DEPTH(DEPTH)) 
+    .RAM_DEPTH(RAM_DEPTH) 
   ) bottom_half (
     .addra(write_addr), 
     .clka(clk),
@@ -77,7 +79,7 @@ module bram_bank #(
     .rsta(rst),
     .douta(), // this side is always writeonly
     .addrb(read_addr),
-    .dinb(),
+    .dinb('0),
     .clkb(clk),
     .web(1'b0), // this side is always readonly
     .enb(1'b1),
@@ -85,5 +87,6 @@ module bram_bank #(
     .regceb(1'b1),
     .doutb(read_out_bottom)
   );
+endmodule
 
 `default_nettype wire
