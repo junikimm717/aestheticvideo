@@ -17,14 +17,14 @@ module clockdomain_fifo
    input wire 		sender_clk,
    input wire 		sender_axis_tvalid,
    output logic 	sender_axis_tready,
-   input wire [127:0] 	sender_axis_tdata,
+   input wire [DATA_WIDTH-1:0] 	sender_axis_tdata,
    input wire 		sender_axis_tlast,
    output logic 	sender_axis_prog_full,
 
    input wire 		receiver_clk,
    output logic 	receiver_axis_tvalid,
    input wire 		receiver_axis_tready,
-   output logic [127:0] receiver_axis_tdata,
+   output logic [DATA_WIDTH-1:0] receiver_axis_tdata,
    output logic 	receiver_axis_tlast,
    output logic 	receiver_axis_prog_empty
    );
