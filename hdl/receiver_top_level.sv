@@ -203,7 +203,7 @@ module receiver_top_level(
       .receiver_axis_tvalid(spi_to_decryptor_valid),
       .receiver_axis_tready(sw[1] ? decryptor_ready : 1'b1),
       .receiver_axis_tdata(spi_to_decryptor_data_out),
-      .receiver_axis_tlast(1'b0),
+      .receiver_axis_tlast(),
       .receiver_axis_prog_empty()
     );
 
