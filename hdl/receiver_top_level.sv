@@ -180,7 +180,7 @@ module receiver_top_level(
     // UPSTREAM: spi_in
     logic decryptor_ready; // set by downstream
     logic spi_to_decryptor_valid; 
-    logic spi_to_decryptor_data_out; 
+    logic [constants::SPI_WORD_WIDTH-1:0] spi_to_decryptor_data_out; 
 
     // we can't break apart anything yet, since we will have
     // the ecc in here eventually. Everything goes through the fifo, 
