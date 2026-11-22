@@ -2,7 +2,7 @@
 
 module uart_transmit
     #(  parameter INPUT_CLOCK_FREQ = 100000000,
-        parameter BAUD_RATE = 9600)
+        parameter BAUD_RATE = 460800)
     (
         input wire clk,
         input wire rst,
@@ -62,7 +62,7 @@ module uart_sampler
     #(
         parameter DATA_WIDTH = 128,
         parameter INPUT_CLOCK_FREQ = 100000000,
-        parameter BAUD_RATE = 9600
+        parameter BAUD_RATE = 460800
     )
     (
         input wire clk, 
