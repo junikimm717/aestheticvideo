@@ -1,6 +1,8 @@
+`timescale 1ns / 1ps
 `default_nettype none
+
 module evt_counter_32 #(
-    parameter MAX_COUNT = (1 << 23)
+    parameter MAX_COUNT = (1 << 31)
 ) (
     input  wire         clk,
     input  wire         rst,

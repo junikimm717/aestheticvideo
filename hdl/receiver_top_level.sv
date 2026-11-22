@@ -12,6 +12,7 @@ module receiver_top_level(
         // 4:0 is copi, 5 is cs, 6 is dclk
         input wire [6:0]    receive_d,
         output logic        receive_ready, // backpressure to the sender's send_ready
+        output logic [7:0]  pmoda, // debug signals into logic analyzer
         // seven segment
         output logic [3:0]  ss0_an,//anode control for upper four digits of seven-seg display
         output logic [3:0]  ss1_an,//anode control for lower four digits of seven-seg display
@@ -41,18 +42,12 @@ module receiver_top_level(
     // shut up those RGBs
     assign rgb1 = 0; //rgb0 used for camera status
 
-    assign ss0_an = 4'b1111;
-    assign ss1_an = 4'b1111;
-    assign ss0_c = 7'h7F;
-    assign ss1_c = 7'h7F;
+    // ------------------- CLOCK / RESET SINGALS -------------------
 
-    // TODO(receiver): drive this from spi_per's ready when receiver gets wired.
-    assign receive_ready = 1'b0;
-
-    // Clock and Reset Signals
     logic          sys_rst_receiver;
     logic          sys_rst_pixel;
     logic          sys_rst_controller;
+    logic          sys_rst_200mhz;
 
     // camera clock just becomes a reference 200mhz clock for the ddr3.
     logic          clk_200mhz;
@@ -132,6 +127,7 @@ module receiver_top_level(
     logic           sys_rst_receiver_buf [1:0];
     logic           sys_rst_pixel_buf [1:0];
     logic           sys_rst_controller_buf [1:0];
+    logic           sys_rst_200mhz_buf [1:0];
 
     always_ff @(posedge clk_pixel )begin
         sys_rst_pixel_buf <= {btn[0], sys_rst_pixel_buf[1]};
@@ -141,13 +137,190 @@ module receiver_top_level(
     always_ff @(posedge clk_controller )begin
         sys_rst_controller_buf <= {btn[0], sys_rst_controller_buf[1]};
     end
-    assign sys_rst_controller = sys_rst_controller_buf[0];
+    assign sys_rst_controller = sys_rst_controller_buf[0] || !ddr3_clk_locked;
 
     always_ff @(posedge receiver_clk) begin
         sys_rst_receiver_buf <= {btn[0], sys_rst_receiver_buf[1]};
     end
-
     assign sys_rst_receiver = sys_rst_receiver_buf[0] || !receiver_clk_locked;
+
+    always_ff @(posedge clk_200mhz) begin
+        sys_rst_200mhz_buf <= {btn[0], sys_rst_200mhz_buf[1]};
+    end
+    assign sys_rst_200mhz = sys_rst_200mhz_buf[0] || !clk_200mhz_locked;
+
+    // ---------------- BEGIN RECEIVER PIPELINE ---------------- 
+    // ---------------vvv CLK_200MHZ DOMAIN vvv-----------------
+
+    // pipeline spi input to avoid metastability 
+    logic dclk_stable, cs_stable;
+    logic [constants::SPI_COPI_WIRES-1:0] copi_stable;
+    delay #(
+      .WIDTH(1+1+constants::SPI_COPI_WIRES), .DELAY(2)
+    ) (
+      .clk(clk_200mhz), .en(1'b1), 
+      .din(receive_d), .dout({dclk_stable, cs_stable, copi_stable})
+    );
+
+    logic spi_to_decryptor_ready; // set by downstream
+    logic spi_data_out_valid_spi_side; 
+    logic [constants::SPI_WORD_WIDTH-1:0] spi_data_out_spi_side; // to downstream
+    spi_per #(
+      .DATA_WIDTH(constants::SPI_WORD_WIDTH),
+      .NUM_COPI_WIRES(constants::SPI_COPI_WIRES)
+    ) spi_in (
+      .clk(clk_200mhz), .rst(sys_rst_200mhz),
+      .cs(cs_stable), .copi(copi_stable), .dclk(dclk_stable), 
+      .down_ready(spi_to_decryptor_ready),
+
+      .data_out_valid(spi_data_out_valid_spi_side),
+      .data_out(spi_data_out_spi_side),
+      .ready(receive_ready)
+    );
+
+    // UPSTREAM: spi_in
+    logic decryptor_ready; // set by downstream
+    logic spi_to_decryptor_valid; 
+    logic [constants::SPI_WORD_WIDTH-1:0] spi_to_decryptor_data_out; 
+
+    // we can't break apart anything yet, since we will have
+    // the ecc in here eventually. Everything goes through the fifo, 
+    // tlast signal is folded into data
+    clockdomain_fifo #(
+      .DEPTH(32),
+      .DATA_WIDTH(constants::SPI_WORD_WIDTH), 
+      .PROGFULL_DEPTH(8) // this is not actually relevant
+    ) spi_to_decryptor (
+      .sender_rst(sys_rst_200mhz),
+      .sender_clk(clk_200mhz),
+      .sender_axis_tvalid(spi_data_out_valid_spi_side),
+      .sender_axis_tready(spi_to_decryptor_ready),
+      .sender_axis_tdata(spi_data_out_spi_side),
+      .sender_axis_tlast(1'b0),
+      .sender_axis_prog_full(),
+    // ---------------^^^ CLK_200MHZ DOMAIN ^^^-----------------
+    // --------------vvv RECEIVER_CLK DOMAIN vvv----------------
+      .receiver_clk(receiver_clk),
+      .receiver_axis_tvalid(spi_to_decryptor_valid),
+      .receiver_axis_tready(sw[1] ? decryptor_ready : 1'b1),
+      .receiver_axis_tdata(spi_to_decryptor_data_out),
+      .receiver_axis_tlast(),
+      .receiver_axis_prog_empty()
+    );
+
+    // convenience to check that our wires are correct (see sender)
+    logic [6:0] ss_c;
+    logic [constants::SPI_WORD_WIDTH-1:0] sd;
+    always_ff @(posedge receiver_clk) begin 
+      if (sys_rst_receiver) begin 
+        sd <= '0;
+      end else if (spi_to_decryptor_valid) begin 
+        sd <= spi_to_decryptor_data_out; 
+      end
+    end
+    seven_segment_controller ssc (
+      .clk(receiver_clk), 
+      .rst(sys_rst_receiver), 
+      .val({12'b0, 
+        // should read ABCDE, for wires in positions 43210 mod 5
+        sd[19], sd[14], sd[9], sd[4],
+        sd[18], sd[13], sd[8], sd[3],
+        sd[17], sd[12], sd[7], sd[2],
+        sd[16], sd[11], sd[6], sd[1],
+        sd[15], sd[10], sd[5], sd[0]
+      }),
+      .cat(ss_c),
+      .an({ss0_an, ss1_an})
+    );
+    assign ss0_c = sw[1] ? '0 : ss_c;
+    assign ss1_c = sw[1] ? '0 : ss_c;
+
+    // TODO: wire up ECC once initial test is good
+    logic [129:0] ecc_data_out;
+    logic         ecc_data_out_valid;
+    assign ecc_data_out = spi_to_decryptor_data_out;
+    assign ecc_data_out_valid = spi_to_decryptor_valid;
+
+    logic [127:0] secret;
+    logic [127:0] hash_secret;
+    logic [127:0] raw_secret;
+    logic [127:0] raw_hash_secret;
+    logic         secrets_valid;
+
+    secret_loader secrets(
+        .clk(receiver_clk),
+        .rst(sys_rst_receiver),
+        .secret(raw_secret),
+        .hash_secret(raw_hash_secret),
+        .valid(secrets_valid)
+    );
+
+    assign secret = sw[2] ? raw_secret : raw_secret + 1;
+    assign hash_secret = sw[3] ? raw_hash_secret : raw_hash_secret + 1;
+
+    // Wait until keys are loaded (just to be safe)
+    logic sys_rst_crypto;
+    assign sys_rst_crypto = sys_rst_receiver || !secrets_valid;
+
+    logic stager_ready; // set by downstream
+    logic         decryptor_data_out_valid; 
+    logic [127:0] decryptor_data_out; 
+    logic         decryptor_tlast;
+    logic         decryptor_is_G;
+    logic         decyrptor_ghash_correct;
+
+    decryptor #(
+      .NUM_F_BLOCKS(constants::NUM_F_BLOCKS_PER_SEQUENCE)
+    ) decrypt (
+      .clk(receiver_clk), 
+      .rst(sys_rst_crypto),
+
+      // {is_hash, tlast, data}
+      .up_data(ecc_data_out[127:0]),
+      .up_tlast(ecc_data_out[128]),
+      .up_is_hash(ecc_data_out[129]),
+
+      .secret(secret),
+      .hash_secret(hash_secret),
+
+      .up_valid(ecc_data_out_valid),
+      .down_ready(stager_ready),
+      .ready(decryptor_ready),
+      .valid(decryptor_data_out_valid),
+
+      .data_out(decryptor_data_out),
+      .tlast(decryptor_tlast),
+      .out_is_G_block(decryptor_is_G),
+      .out_ghash_correct(decyrptor_ghash_correct)
+    );
+
+    logic fb_chunk_in_tready; // set by downstream
+    logic         stager_data_out_valid;
+    logic [127:0] stager_data_out;
+    logic         stager_tlast;
+
+    decryptor_stager #(
+      .NUM_F_BLOCKS(constants::NUM_F_BLOCKS_PER_SEQUENCE)
+    ) stager (
+      .clk(receiver_clk), 
+      .rst(sys_rst_crypto),
+
+      .up_data(decryptor_data_out),
+      .up_tlast(decryptor_tlast),
+      .up_is_G_block(decryptor_is_G),
+      .up_ghash_correct(decyrptor_ghash_correct),
+
+      .up_valid(decryptor_data_out_valid),
+      .down_ready(fb_chunk_in_tready),
+      .ready(stager_ready),
+      .valid(stager_data_out_valid),
+
+      .data_out(stager_data_out),
+      .tlast(stager_tlast)
+    );
+
+    // --------------^^^ RECEIVER_CLK DOMAIN ^^^----------------
+    // ---------------- END RECEIVER PIPELINE ------------------
 
     logic [10:0]    camera_h_count;
     logic [9:0]     camera_v_count;
@@ -189,10 +362,10 @@ module receiver_top_level(
         .v_count_hdmi    (v_count_hdmi[9:0]),
         .frame_buff_dram (frame_buff_dram[15:0]),
 
-        .chunk_in_tdata  (128'b0), // TODO(receiver)
-        .chunk_in_tvalid (1'b0), // TODO(receiver)
-        .chunk_in_tlast  (1'b0), // TODO(receiver)
-        .chunk_in_tready (), // TODO(receiver)
+        .chunk_in_tdata  (stager_data_out), 
+        .chunk_in_tvalid (stager_data_out_valid), 
+        .chunk_in_tlast  (stager_tlast), 
+        .chunk_in_tready (fb_chunk_in_tready), 
         .chunk_out_tdata (),
         .chunk_out_tvalid(),
         .chunk_out_tlast (),
@@ -236,6 +409,17 @@ module receiver_top_level(
     assign led[7] = highdef_fb.camera_memclk_axis_tvalid;
     assign led[6] = highdef_fb.camera_memclk_axis_tready;
     assign led[5] = 0;
+    assign led[4] = spi_data_out_valid_spi_side;
+    assign led[3:0] = 0;
+
+    // NOTE: pmoda debug signals 
+    assign pmoda[0] = spi_data_out_valid_spi_side;
+    assign pmoda[1] = spi_to_decryptor_valid;
+    assign pmoda[2] = spi_to_decryptor_data_out[0];
+    assign pmoda[3] = receive_ready;
+    assign pmoda[4] = receive_d[6]; // dclk
+    assign pmoda[5] = receive_d[5]; // cs
+
 
     //split fame_buff into 3 8 bit color channels (5:6:5 adjusted accordingly)
     //remapped frame_buffer outputs with 8 bits for r, g, b
@@ -335,7 +519,6 @@ module receiver_top_level(
 
     assign rgb0[2] = ~clk_200mhz_locked;
     assign rgb0[1:0] = 0;
-    assign led[4:0] = 0;
 endmodule // top_level
 
 `default_nettype wire
