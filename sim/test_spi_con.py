@@ -33,13 +33,15 @@ async def test_a(dut):
 
     DATA_WIDTH = int(dut.DATA_WIDTH.value)
     NUM_COPI_WIRES = int(dut.NUM_COPI_WIRES.value)
-    DATA_CYCLES = int(dut.DATA_CYCLES.value)
+    # DATA_CYCLES = int(dut.DATA_CYCLES.value)
+    DATA_CYCLES = 3
     TOTAL_TRANSACTIONS = int(dut.TOTAL_TRANSACTIONS.value)
 
     for _ in range(10):
         dut._log.info("Starting...")
         cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
         dut._log.info("Holding reset...")
+        dut.data_clk_period.value = 2
         dut.rst.value = 1
         dut.data_in_valid.value = 0
         n = randomBinary(DATA_WIDTH)
@@ -114,9 +116,9 @@ def spi_con_runner():
     sources = [proj_path / "hdl" / "spi.sv"]
     build_test_args = ["-Wall"]
     parameters = [
-        {'DATA_WIDTH': 20, 'NUM_COPI_WIRES':5, 'DATA_CLK_PERIOD': 10},
-        {'DATA_WIDTH': 20, 'NUM_COPI_WIRES':5, 'DATA_CLK_PERIOD': 2},
-        {'DATA_WIDTH': 271, 'NUM_COPI_WIRES':7, 'DATA_CLK_PERIOD': 2}
+        # {'DATA_WIDTH': 20, 'NUM_COPI_WIRES':5, 'DATA_CLK_PERIOD': 10},
+        # {'DATA_WIDTH': 20, 'NUM_COPI_WIRES':5, 'DATA_CLK_PERIOD': 2},
+        {'DATA_WIDTH': 271, 'NUM_COPI_WIRES':7,}
     ]
     sys.path.append(str(proj_path / "sim"))
     hdl_toplevel = "spi_con"

@@ -243,15 +243,20 @@ module receiver_top_level(
 
     logic [127:0] secret;
     logic [127:0] hash_secret;
+    logic [127:0] raw_secret;
+    logic [127:0] raw_hash_secret;
     logic         secrets_valid;
 
     secret_loader secrets(
         .clk(receiver_clk),
         .rst(sys_rst_receiver),
-        .secret(secret),
-        .hash_secret(hash_secret),
+        .secret(raw_secret),
+        .hash_secret(raw_hash_secret),
         .valid(secrets_valid)
     );
+
+    assign secret = sw[2] ? raw_secret : raw_secret + 1;
+    assign hash_secret = sw[3] ? raw_hash_secret : raw_hash_secret + 1;
 
     // Wait until keys are loaded (just to be safe)
     logic sys_rst_crypto;
