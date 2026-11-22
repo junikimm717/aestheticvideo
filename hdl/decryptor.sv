@@ -41,17 +41,19 @@ module decryptor
   logic [ 31:0] current_counter;
   logic         deserial_valid;
 
-  decryptor_deserializer deserial (
-      .clk(clk),
-      .rst(rst),
-      .en(en),
-      .up_data(up_data),
-      .up_is_hash(up_is_hash),
-      .data_in_valid(up_valid),
+  decryptor_deserializer #(
+    .NUM_F_BLOCKS(NUM_F_BLOCKS)
+  ) deserial (
+    .clk(clk),
+    .rst(rst),
+    .en(en),
+    .up_data(up_data),
+    .up_is_hash(up_is_hash),
+    .data_in_valid(up_valid),
 
-      .nonce_out(current_nonce),
-      .counter_out(current_counter),
-      .data_out_valid(deserial_valid)
+    .nonce_out(current_nonce),
+    .counter_out(current_counter),
+    .data_out_valid(deserial_valid)
   );
 
   // combinationally assign helper valid wires
@@ -107,7 +109,8 @@ module decryptor
       .restart(current_counter == 0),  // the N block starts a new sequence
       .seed(128'b0),
       .secret(hash_secret),
-      .data_out(raw_ghash)
+      .data_out(raw_ghash),
+      .data_out_valid() // aes is_G pipeline takes care of this
   );
 
   logic [127:0] data_post_ghash_pipe;
