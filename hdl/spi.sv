@@ -32,7 +32,7 @@ module spi_con
     logic [LOG_TOTAL_TRANSACTIONS-1:0] num_transactions;
     logic [3:0] cur_data_cycles; 
 
-    assign dclk = (counter > cur_data_cycles);
+    assign dclk = (counter > {1'b0, cur_data_cycles});
     assign ready = (!is_transmitting) & receiver_ready;
 
     always_ff @(posedge clk) begin
@@ -56,11 +56,12 @@ module spi_con
                     counter <= counter + 1;
                     num_transactions <= num_transactions + 1;
                 end else if (counter == 2*cur_data_cycles) begin // falling edge of dclk
-                    counter <= 1;
                     if (num_transactions == TOTAL_TRANSACTIONS) begin // done
+                        counter <= 0;
                         cs <= 1;
                         is_transmitting <= 0;
                     end else begin
+                        counter <= 1;
                         copi <= data_transmitting[NUM_COPI_WIRES-1:0];
                         data_transmitting <= data_transmitting[DATA_WIDTH-1:NUM_COPI_WIRES];
                     end
