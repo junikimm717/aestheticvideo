@@ -139,8 +139,7 @@ def test_runner():
         proj_path / "hdl" / "command_fifo.sv",
     ]
     build_test_args = ["-Wall"]
-    # parameters = {'DEPTH': 32, 'WIDTH': 16}
-    parameters = {}
+    parameters = {'DEPTH': 32, 'WIDTH': 16}
     sys.path.append(str(proj_path / "sim"))
     hdl_toplevel = "command_fifo"
     runner = get_runner(sim)

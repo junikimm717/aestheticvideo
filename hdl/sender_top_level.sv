@@ -162,7 +162,7 @@ module sender_top_level(
     always_ff @(posedge clk_controller )begin
         sys_rst_controller_buf <= {btn[0], sys_rst_controller_buf[1]};
     end
-    assign sys_rst_controller = sys_rst_controller_buf[0];
+    assign sys_rst_controller = sys_rst_controller_buf[0] || !lab06_clk_locked;
 
     always_ff @(posedge clk_camera) begin
         camera_d_buf <= {camera_d, camera_d_buf[1]};
@@ -299,6 +299,9 @@ module sender_top_level(
         .sender_axis_tdata(chunk_out_data),
         .sender_axis_tlast(chunk_out_tlast),
         .sender_axis_prog_full(),
+    // ------------------^^^ CLK_PIXEL DOMAIN ^^^-----------------
+    // ------------------ BEGIN SENDER PIPELINE -----------------
+    // -----------------vvv SENDER_CLK DOMAIN vvv-----------------
         .receiver_clk(sender_clk),
         .receiver_axis_tvalid(chunk_tvalid),
         .receiver_axis_tready(chunk_tready),
@@ -306,8 +309,6 @@ module sender_top_level(
         .receiver_axis_tlast(chunk_tlast),
         .receiver_axis_prog_empty()
     );
-
-    // everything from here to send_d runs on sender_clk
 
     logic [127:0] secret;
     logic [127:0] hash_secret;
@@ -390,21 +391,30 @@ module sender_top_level(
 
     // TODO: wire ECC once we understand the error characteristics.
 
-    // send_d[4:0] => copi
-    // send_d[5]   => cs
-    // send_d[6]   => dclk
-    // send_ready  = receiver's ready, driven by the receiver (pmodb[7])
-    // we send every word as  {is_hash, tlast, data[127:0]}
-    localparam SPI_WORD_WIDTH = 128 + 2;
-    localparam SPI_COPI_WIRES = 5;
+    // TODO: dclk period should be dynamically adjustable with switches
     localparam SPI_DCLK_PERIOD = 10;
 
-    logic [SPI_COPI_WIRES-1:0] spi_copi;
+    logic [constants::SPI_COPI_WIRES-1:0] spi_copi;
     logic                      spi_cs;
     logic                      spi_dclk;
 
-    // Ooops we kinda have to make sure we don't get metastability; we might get
-    // some dropping though but hopefully the SPI is the main bottleneck.
+    // convenience so we make sure our wires are *actually correct*!
+    logic [129:0] spi_debug;
+    // should read ABCDE on seven seg display, any permutation is a wrong wiring
+    assign spi_debug = 129'b1_0000_1_0000_1_0000_0
+                    + 129'b1_0000_1_0000_0_0000_1_0
+                   + 129'b1_0000_1_0000_0_0000_0_00
+                  + 129'b1_0000_0_0000_1_0000_1_000
+                 + 129'b1_0000_0_0000_1_0000_0_0000;
+
+    logic [129:0] spi_in;
+    logic         spi_in_valid;
+    logic   [2:0] spi_data_cycles; // half of a full dclk cycle, in clk100mhz cycles
+    assign spi_in = sw[1] ? {ser_is_hash, ser_tlast, ser_data} : spi_debug;
+    assign spi_in_valid = sw[1] ? ser_valid : 1'b1;
+    assign spi_data_cycles = sw[4:2];
+
+    // ensure no metastability
     logic [1:0] send_ready_buf;
     always_ff @(posedge sender_clk) begin
         send_ready_buf <= {send_ready, send_ready_buf[1]};
@@ -412,14 +422,14 @@ module sender_top_level(
 
     // UPSTREAM: serializer
     spi_con #(
-        .DATA_WIDTH(SPI_WORD_WIDTH),
-        .NUM_COPI_WIRES(SPI_COPI_WIRES),
-        .DATA_CLK_PERIOD(SPI_DCLK_PERIOD)
+        .DATA_WIDTH(constants::SPI_WORD_WIDTH),
+        .NUM_COPI_WIRES(constants::SPI_COPI_WIRES)
     ) spi_out (
         .clk(sender_clk),
         .rst(sys_rst_crypto),
-        .data_in({ser_is_hash, ser_tlast, ser_data}),
-        .data_in_valid(ser_valid),
+        .data_in(spi_in),
+        .data_in_valid(spi_in_valid),
+        .data_clk_period(spi_data_cycles),
         .receiver_ready(send_ready_buf[0]),
         .ready(spi_ready),
         .copi(spi_copi),
@@ -431,6 +441,9 @@ module sender_top_level(
     always_ff @(posedge sender_clk) begin
         send_d <= {spi_dclk, spi_cs, spi_copi};
     end
+
+    // -----------------^^^ SENDER_CLK DOMAIN ^^^-----------------
+    // ------------------- END SENDER PIPELINE ------------------
 
     // ---------------------------------------------
     // Display stuff

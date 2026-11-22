@@ -10,5 +10,13 @@ package constants;
   localparam real PIPELINE_CLK_MULT    = 10.0;
   localparam int  PIPELINE_CLK_DIV     = 1;
   localparam real PIPELINE_CLK_OUT_DIV = 10.0;
-  // TODO: add more delay constants as needed!
+
+  // spi params that must be shared between sender and receiver
+  // send_d[4:0] => copi
+  // send_d[5]   => cs
+  // send_d[6]   => dclk
+  // send_ready  = receiver's ready, driven by the receiver (pmodb[7])
+  // we send every word as  {is_hash, tlast, data[127:0]}
+  localparam SPI_WORD_WIDTH = 1 + 1 + 128;
+  localparam SPI_COPI_WIRES = 5;
 endpackage

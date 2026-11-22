@@ -28,13 +28,13 @@ module bram_bank #(
   parameter int RAM_WIDTH = 129,
   parameter int RAM_DEPTH = 80
 ) (
-  input clk,
-  input rst,
-  input wen,
-  input [$clog2(RAM_DEPTH-1)-1:0] write_addr,  
-  input [$clog2(RAM_DEPTH-1)-1:0] read_addr, 
-  input [RAM_WIDTH-1:0] write_in,
-  output [RAM_WIDTH-1:0] read_out
+  input wire clk,
+  input wire rst,
+  input wire wen,
+  input wire [$clog2(RAM_DEPTH-1)-1:0] write_addr,  
+  input wire [$clog2(RAM_DEPTH-1)-1:0] read_addr, 
+  input wire [RAM_WIDTH-1:0] write_in,
+  output logic [RAM_WIDTH-1:0] read_out
 );
   localparam int TOP_WIDTH = RAM_WIDTH / 2;
   localparam int BOTTOM_WIDTH = RAM_WIDTH - TOP_WIDTH;
