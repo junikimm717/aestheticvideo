@@ -12,6 +12,7 @@ module receiver_top_level(
         // 4:0 is copi, 5 is cs, 6 is dclk
         input wire [6:0]    receive_d,
         output logic        receive_ready, // backpressure to the sender's send_ready
+        output logic [7:0]  pmoda, // debug signals into logic analyzer
         // seven segment
         output logic [3:0]  ss0_an,//anode control for upper four digits of seven-seg display
         output logic [3:0]  ss1_an,//anode control for lower four digits of seven-seg display
@@ -40,11 +41,6 @@ module receiver_top_level(
 
     // shut up those RGBs
     assign rgb1 = 0; //rgb0 used for camera status
-
-    assign ss0_an = 4'b1111;
-    assign ss1_an = 4'b1111;
-    assign ss0_c = 7'h7F;
-    assign ss1_c = 7'h7F;
 
     // ------------------- CLOCK / RESET SINGALS -------------------
 
@@ -185,7 +181,7 @@ module receiver_top_level(
     // UPSTREAM: spi_in
     logic decryptor_ready; // set by downstream
     logic spi_to_decryptor_valid; 
-    logic spi_to_decryptor_data_out; 
+    logic [constants::SPI_WORD_WIDTH-1:0] spi_to_decryptor_data_out; 
 
     // we can't break apart anything yet, since we will have
     // the ecc in here eventually. Everything goes through the fifo, 
@@ -206,11 +202,38 @@ module receiver_top_level(
     // --------------vvv RECEIVER_CLK DOMAIN vvv----------------
       .receiver_clk(receiver_clk),
       .receiver_axis_tvalid(spi_to_decryptor_valid),
-      .receiver_axis_tready(decryptor_ready),
+      .receiver_axis_tready(sw[1] ? decryptor_ready : 1'b1),
       .receiver_axis_tdata(spi_to_decryptor_data_out),
-      .receiver_axis_tlast(1'b0),
+      .receiver_axis_tlast(),
       .receiver_axis_prog_empty()
     );
+
+    // convenience to check that our wires are correct (see sender)
+    logic [6:0] ss_c;
+    logic [constants::SPI_WORD_WIDTH-1:0] sd;
+    always_ff @(posedge receiver_clk) begin 
+      if (sys_rst_receiver) begin 
+        sd <= '0;
+      end else if (spi_to_decryptor_valid) begin 
+        sd <= spi_to_decryptor_data_out; 
+      end
+    end
+    seven_segment_controller ssc (
+      .clk(receiver_clk), 
+      .rst(sys_rst_receiver), 
+      .val({12'b0, 
+        // should read ABCDE, for wires in positions 43210 mod 5
+        sd[19], sd[14], sd[9], sd[4],
+        sd[18], sd[13], sd[8], sd[3],
+        sd[17], sd[12], sd[7], sd[2],
+        sd[16], sd[11], sd[6], sd[1],
+        sd[15], sd[10], sd[5], sd[0]
+      }),
+      .cat(ss_c),
+      .an({ss0_an, ss1_an})
+    );
+    assign ss0_c = sw[1] ? '0 : ss_c;
+    assign ss1_c = sw[1] ? '0 : ss_c;
 
     // TODO: wire up ECC once initial test is good
     logic [129:0] ecc_data_out;
@@ -220,15 +243,20 @@ module receiver_top_level(
 
     logic [127:0] secret;
     logic [127:0] hash_secret;
+    logic [127:0] raw_secret;
+    logic [127:0] raw_hash_secret;
     logic         secrets_valid;
 
     secret_loader secrets(
         .clk(receiver_clk),
         .rst(sys_rst_receiver),
-        .secret(secret),
-        .hash_secret(hash_secret),
+        .secret(raw_secret),
+        .hash_secret(raw_hash_secret),
         .valid(secrets_valid)
     );
+
+    assign secret = sw[2] ? raw_secret : raw_secret + 1;
+    assign hash_secret = sw[3] ? raw_hash_secret : raw_hash_secret + 1;
 
     // Wait until keys are loaded (just to be safe)
     logic sys_rst_crypto;
@@ -381,6 +409,17 @@ module receiver_top_level(
     assign led[7] = highdef_fb.camera_memclk_axis_tvalid;
     assign led[6] = highdef_fb.camera_memclk_axis_tready;
     assign led[5] = 0;
+    assign led[4] = spi_data_out_valid_spi_side;
+    assign led[3:0] = 0;
+
+    // NOTE: pmoda debug signals 
+    assign pmoda[0] = spi_data_out_valid_spi_side;
+    assign pmoda[1] = spi_to_decryptor_valid;
+    assign pmoda[2] = spi_to_decryptor_data_out[0];
+    assign pmoda[3] = receive_ready;
+    assign pmoda[4] = receive_d[6]; // dclk
+    assign pmoda[5] = receive_d[5]; // cs
+
 
     //split fame_buff into 3 8 bit color channels (5:6:5 adjusted accordingly)
     //remapped frame_buffer outputs with 8 bits for r, g, b
@@ -480,7 +519,6 @@ module receiver_top_level(
 
     assign rgb0[2] = ~clk_200mhz_locked;
     assign rgb0[1:0] = 0;
-    assign led[4:0] = 0;
 endmodule // top_level
 
 `default_nettype wire
