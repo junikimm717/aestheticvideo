@@ -7,7 +7,9 @@ module video_sig_gen #(
     parameter V_FRONT_PORCH = 5,
     parameter V_SYNC_WIDTH = 5,
     parameter V_BACK_PORCH = 20,
-    parameter FPS = 60
+    parameter FPS = 60,
+    localparam TOTAL_PIXELS = ACTIVE_H_PIXELS + H_FRONT_PORCH + H_SYNC_WIDTH + H_BACK_PORCH,
+    localparam TOTAL_LINES  = ACTIVE_LINES + V_FRONT_PORCH + V_SYNC_WIDTH + V_BACK_PORCH
 ) (
     input wire pixel_clk,
     input wire rst,
@@ -19,9 +21,6 @@ module video_sig_gen #(
     output logic new_frame,  //single cycle enable signal
     output logic [5:0] frame_count
 );  //frame
-
-  localparam TOTAL_PIXELS = ACTIVE_H_PIXELS + H_FRONT_PORCH + H_SYNC_WIDTH + H_BACK_PORCH;
-  localparam TOTAL_LINES  = ACTIVE_LINES + V_FRONT_PORCH + V_SYNC_WIDTH + V_BACK_PORCH;
 
   logic change_frame_now;
 

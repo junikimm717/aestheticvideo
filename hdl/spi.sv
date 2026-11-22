@@ -3,13 +3,13 @@
 module spi_con 
     #(
         parameter DATA_WIDTH = 200, // TODO: change to however many bits the ECC's output is
-        parameter NUM_COPI_WIRES = 5,
-        parameter DATA_CLK_PERIOD = 10
+        parameter NUM_COPI_WIRES = 5
     )
     (
         input wire clk,
         input wire rst,
         input wire [DATA_WIDTH-1:0] data_in,
+        input wire [2:0] data_clk_period,
         input wire data_in_valid,
         input wire receiver_ready,
 
@@ -20,10 +20,9 @@ module spi_con
     );
 
 
-    localparam DATA_CYCLES = (DATA_CLK_PERIOD + 1) / 2;
     localparam TOTAL_TRANSACTIONS = (DATA_WIDTH + NUM_COPI_WIRES - 1) / NUM_COPI_WIRES;
     localparam DATA_WIDTH_PADDED = NUM_COPI_WIRES * TOTAL_TRANSACTIONS;
-    localparam COUNTER_WIDTH = $clog2(2*DATA_CYCLES+1);
+    localparam COUNTER_WIDTH = 5;
     localparam LOG_TOTAL_TRANSACTIONS = $clog2(TOTAL_TRANSACTIONS+1);
 
 
@@ -31,8 +30,9 @@ module spi_con
     logic [DATA_WIDTH_PADDED-1:0] data_transmitting;
     logic [COUNTER_WIDTH-1:0] counter;
     logic [LOG_TOTAL_TRANSACTIONS-1:0] num_transactions;
+    logic [3:0] cur_data_cycles; 
 
-    assign dclk = (counter > DATA_CYCLES);
+    assign dclk = (counter > cur_data_cycles);
     assign ready = (!is_transmitting) & receiver_ready;
 
     always_ff @(posedge clk) begin
@@ -42,6 +42,7 @@ module spi_con
             is_transmitting <= 0;
             num_transactions <= 0;
             counter <= 0;
+            cur_data_cycles <= data_clk_period + 1;
         end else begin
             if (data_in_valid && ready) begin
                 data_transmitting <= data_in[DATA_WIDTH-1:NUM_COPI_WIRES];
@@ -51,10 +52,10 @@ module spi_con
                 is_transmitting <= 1;
                 num_transactions <= 0;
             end else if (is_transmitting) begin
-                if (counter == DATA_CYCLES) begin // rising edge of dclk
+                if (counter == cur_data_cycles) begin // rising edge of dclk
                     counter <= counter + 1;
                     num_transactions <= num_transactions + 1;
-                end else if (counter == 2*DATA_CYCLES) begin // falling edge of dclk
+                end else if (counter == 2*cur_data_cycles) begin // falling edge of dclk
                     counter <= 1;
                     if (num_transactions == TOTAL_TRANSACTIONS) begin // done
                         cs <= 1;

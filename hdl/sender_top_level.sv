@@ -409,8 +409,10 @@ module sender_top_level(
 
     logic [129:0] spi_in;
     logic         spi_in_valid;
+    logic   [2:0] spi_data_cycles; // half of a full dclk cycle, in clk100mhz cycles
     assign spi_in = sw[1] ? {ser_is_hash, ser_tlast, ser_data} : spi_debug;
     assign spi_in_valid = sw[1] ? ser_valid : 1'b1;
+    assign spi_data_cycles = sw[4:2];
 
     // ensure no metastability
     logic [1:0] send_ready_buf;
@@ -421,13 +423,13 @@ module sender_top_level(
     // UPSTREAM: serializer
     spi_con #(
         .DATA_WIDTH(constants::SPI_WORD_WIDTH),
-        .NUM_COPI_WIRES(constants::SPI_COPI_WIRES),
-        .DATA_CLK_PERIOD(SPI_DCLK_PERIOD)
+        .NUM_COPI_WIRES(constants::SPI_COPI_WIRES)
     ) spi_out (
         .clk(sender_clk),
         .rst(sys_rst_crypto),
         .data_in(spi_in),
         .data_in_valid(spi_in_valid),
+        .data_clk_period(spi_data_cycles),
         .receiver_ready(send_ready_buf[0]),
         .ready(spi_ready),
         .copi(spi_copi),
