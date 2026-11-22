@@ -8,44 +8,26 @@
  * with parameters set as we want them for transferring data into/out of the DDR controller clock domain
  */
 
-module clockdomain_fifo #(
-  parameter DEPTH=128, 
-  parameter DATA_WIDTH=128, 
-  // width has to be a multiple of 8 for IP to work
-  parameter PROGFULL_DEPTH=12
-) (
-  input wire 		sender_rst,
-  input wire 		sender_clk,
-  input wire 		sender_axis_tvalid,
-  output logic 	sender_axis_tready,
-  input wire [DATA_WIDTH-1:0] 	sender_axis_tdata,
-  input wire 		sender_axis_tlast,
-  output logic 	sender_axis_prog_full,
+module clockdomain_fifo
+  #(parameter DEPTH=128, 
+    parameter DATA_WIDTH=128, 
+    parameter PROGFULL_DEPTH=12)
+  (
+   input wire 		sender_rst,
+   input wire 		sender_clk,
+   input wire 		sender_axis_tvalid,
+   output logic 	sender_axis_tready,
+   input wire [DATA_WIDTH-1:0] 	sender_axis_tdata,
+   input wire 		sender_axis_tlast,
+   output logic 	sender_axis_prog_full,
 
-  input wire 		receiver_clk,
-  output logic 	receiver_axis_tvalid,
-  input wire 		receiver_axis_tready,
-  output logic [DATA_WIDTH-1:0] receiver_axis_tdata,
-  output logic 	receiver_axis_tlast,
-  output logic 	receiver_axis_prog_empty
-);
-
-  localparam DATA_WIDTH_ROUNDED = 8*((DATA_WIDTH+7)/8);
-  localparam NUM_BYTES = DATA_WIDTH_ROUNDED / 8;
-  localparam PAD_WIDTH = DATA_WIDTH_ROUNDED - DATA_WIDTH;
-
-  // NOTE: we can maybe get rid of this? idk
-  logic [DATA_WIDTH_ROUNDED-1:0] sender_padded;
-  logic [DATA_WIDTH_ROUNDED-1:0] receiver_padded;
-  generate 
-    if (PAD_WIDTH == 0) begin 
-      assign sender_padded = sender_axis_tdata;
-      assign receiver_axis_tdata = receiver_padded;
-    end else begin 
-      assign sender_padded = {'0, sender_axis_tdata};
-      assign receiver_axis_tdata = receiver_padded[DATA_WIDTH-1:0];
-    end
-  endgenerate
+   input wire 		receiver_clk,
+   output logic 	receiver_axis_tvalid,
+   input wire 		receiver_axis_tready,
+   output logic [DATA_WIDTH-1:0] receiver_axis_tdata,
+   output logic 	receiver_axis_tlast,
+   output logic 	receiver_axis_prog_empty
+   );
 
   // NOTE: I'm 90% sure the original wiring in lab7 is just syntatically wrong 
   // https://docs.amd.com/r/en-US/ug974-vivado-ultrascale-libraries/XPM_FIFO_AXIS
