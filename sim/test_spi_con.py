@@ -34,14 +34,14 @@ async def test_a(dut):
     DATA_WIDTH = int(dut.DATA_WIDTH.value)
     NUM_COPI_WIRES = int(dut.NUM_COPI_WIRES.value)
     # DATA_CYCLES = int(dut.DATA_CYCLES.value)
-    DATA_CYCLES = 3
+    DATA_CYCLES = 1
     TOTAL_TRANSACTIONS = int(dut.TOTAL_TRANSACTIONS.value)
 
     for _ in range(10):
         dut._log.info("Starting...")
         cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
         dut._log.info("Holding reset...")
-        dut.data_clk_period.value = 2
+        dut.data_clk_period.value = max(DATA_CYCLES - 1, 0)
         dut.rst.value = 1
         dut.data_in_valid.value = 0
         n = randomBinary(DATA_WIDTH)
@@ -53,37 +53,43 @@ async def test_a(dut):
         dut.rst.value = 0
         await ClockCycles(dut.clk, 3)
         await  FallingEdge(dut.clk)
-        dut._log.info("Setting data_in_valid")
-        dut.data_in_valid.value = 1
-        await ClockCycles(dut.clk, 1,rising=False)
-        dut.data_in.value = randomBinary(DATA_WIDTH) # change data in, shouldn't affect anything
-
-        assert dut.num_transactions.value == 0
-        assert dut.is_transmitting.value == 1
-        assert dut.cs.value == 0
-        assert dut.ready.value == 0
-        assert dut.dclk.value == 0
-        assert dut.copi.value == chunks[0]
-
-        await ClockCycles(dut.clk, DATA_CYCLES,rising=False)
-        for i in range(1, TOTAL_TRANSACTIONS + 1):
+        # spam a bunch of words
+        for word in range(4):
+            if word > 0: # next word starts right away
+                n = randomBinary(DATA_WIDTH)
+                chunks = split(n, NUM_COPI_WIRES, TOTAL_TRANSACTIONS)
+            dut._log.info("Setting data_in_valid")
+            dut.data_in.value = n
+            dut.data_in_valid.value = 1
+            await ClockCycles(dut.clk, 1,rising=False)
             dut.data_in.value = randomBinary(DATA_WIDTH) # change data in, shouldn't affect anything
-            assert dut.num_transactions.value == i
+
+            assert dut.num_transactions.value == 0
             assert dut.is_transmitting.value == 1
             assert dut.cs.value == 0
             assert dut.ready.value == 0
-            assert dut.dclk.value == 1
-            assert dut.copi.value == chunks[i-1]
-            if i < TOTAL_TRANSACTIONS:
-                await ClockCycles(dut.clk, 2*DATA_CYCLES,rising=False)
+            assert dut.dclk.value == 0
+            assert dut.copi.value == chunks[0]
 
-        dut.data_in_valid.value = 0 # set data_in_valid back to 0
-        # done
-        await ClockCycles(dut.clk, DATA_CYCLES,rising=False)
-        assert dut.is_transmitting.value == 0
-        assert dut.cs.value == 1
-        assert dut.ready.value == 1
-        assert dut.dclk.value == 0
+            await ClockCycles(dut.clk, DATA_CYCLES,rising=False)
+            for i in range(1, TOTAL_TRANSACTIONS + 1):
+                dut.data_in.value = randomBinary(DATA_WIDTH) # change data in, shouldn't affect anything
+                assert dut.num_transactions.value == i
+                assert dut.is_transmitting.value == 1
+                assert dut.cs.value == 0
+                assert dut.ready.value == 0
+                assert dut.dclk.value == 1
+                assert dut.copi.value == chunks[i-1]
+                if i < TOTAL_TRANSACTIONS:
+                    await ClockCycles(dut.clk, 2*DATA_CYCLES,rising=False)
+
+            dut.data_in_valid.value = 0 # set data_in_valid back to 0
+            # done
+            await ClockCycles(dut.clk, DATA_CYCLES,rising=False)
+            assert dut.is_transmitting.value == 0
+            assert dut.cs.value == 1
+            assert dut.ready.value == 1
+            assert dut.dclk.value == 0
 
         dut.data_in_valid.value = 1
         dut.receiver_ready.value = 0 # nothing should start
