@@ -67,7 +67,7 @@ async def test_a(dut):
 
     
 
-def hamming_encode_runner():
+def test_hamming_encode_runner():
     """Simulate the counter using the Python runner."""
     hdl_toplevel_lang = os.getenv("HDL_TOPLEVEL_LANG", "verilog")
     sim = os.getenv("SIM", "icarus")
@@ -102,4 +102,4 @@ def hamming_encode_runner():
         )
 
 if __name__ == "__main__":
-    hamming_encode_runner()
+    test_hamming_encode_runner()

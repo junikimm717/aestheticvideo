@@ -66,7 +66,7 @@ async def test_stacker(dut):
     await step(dut, expected)
 
 
-def stacker_runner():
+def test_stacker_runner():
     """Simulate stacker using the Python runner."""
     hdl_toplevel_lang = os.getenv("HDL_TOPLEVEL_LANG", "verilog")
     sim = os.getenv("SIM", "icarus")
@@ -99,4 +99,4 @@ def stacker_runner():
 
 
 if __name__ == "__main__":
-    stacker_runner()
+    test_stacker_runner()

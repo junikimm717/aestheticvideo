@@ -226,11 +226,11 @@ def print_verilog_tables():
     print(",\n".join(f"256'h{sbox_hex[i:i + 64]}" for i in range(0, len(sbox_hex), 64)))
 
 
-def meta_tests():
+def test_meta_tests():
     assert reverse_bits(0b0101, 5) == 0b10100
     assert reverse_bits(0b1100, 4) == 0b0011
     assert multiply_gfield(0x57, 0x83, 0b1_1011, 8) == 0xc1
 
 if __name__ == '__main__':
-    meta_tests()
+    test_meta_tests()
     print_verilog_tables()

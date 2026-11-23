@@ -103,7 +103,7 @@ async def test_aes(dut):
     assert dut.encrypted_out_valid.value == 0
 
 
-def aes_runner():
+def test_aes_runner():
     """Simulate aes using the Python runner."""
     hdl_toplevel_lang = os.getenv("HDL_TOPLEVEL_LANG", "verilog")
     sim = os.getenv("SIM", "icarus")
@@ -136,4 +136,4 @@ def aes_runner():
 
 
 if __name__ == "__main__":
-    aes_runner()
+    test_aes_runner()

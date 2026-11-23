@@ -26,12 +26,15 @@ def randomBinary(d):
 
 
 @cocotb.test()
-async def test_a(dut):
+@cocotb.parametrize(
+    data_clk_period=[10, 2, 2.71]
+)
+async def test_a(dut, data_clk_period):
     """cocotb test for the SPI module"""
 
     DATA_WIDTH = int(dut.DATA_WIDTH.value)
     NUM_COPI_WIRES = int(dut.NUM_COPI_WIRES.value)
-    DATA_CLK_PERIOD = float(dut.DATA_CLK_PERIOD.value)
+    DATA_CLK_PERIOD = float(data_clk_period)
     TOTAL_TRANSACTIONS = int(dut.TOTAL_TRANSACTIONS.value)
     
     for _ in range(1):
@@ -84,12 +87,9 @@ async def test_a(dut):
 
         clk_task.cancel()
         dclk_task.cancel()
-
-
-
     
 
-def spi_per_runner():
+def test_spi_per_runner():
     """Simulate the counter using the Python runner."""
     hdl_toplevel_lang = os.getenv("HDL_TOPLEVEL_LANG", "verilog")
     sim = os.getenv("SIM", "icarus")
@@ -112,7 +112,7 @@ def spi_per_runner():
             hdl_toplevel=hdl_toplevel,
             always=True,
             build_args=build_test_args,
-            parameters=p,
+            parameters={'DATA_WIDTH': p['DATA_WIDTH'], 'NUM_COPI_WIRES': p['NUM_COPI_WIRES']},
             timescale = ('1ns','1ps'),
             waves=True
         )
@@ -125,4 +125,4 @@ def spi_per_runner():
         )
 
 if __name__ == "__main__":
-    spi_per_runner()
+    test_spi_per_runner()

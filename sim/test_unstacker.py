@@ -97,7 +97,7 @@ async def test_unstacker(dut):
     assert dut.pixel_tvalid.value == 0
 
 
-def unstacker_runner():
+def test_unstacker_runner():
     """Simulate unstacker using the Python runner."""
     hdl_toplevel_lang = os.getenv("HDL_TOPLEVEL_LANG", "verilog")
     sim = os.getenv("SIM", "icarus")
@@ -130,4 +130,4 @@ def unstacker_runner():
 
 
 if __name__ == "__main__":
-    unstacker_runner()
+    test_unstacker_runner()

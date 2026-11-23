@@ -68,7 +68,7 @@ async def test_a(dut):
         await ReadOnly()
         assert dut.count.value == (11+i) % 40, "count didn't wrap correctly"
 
-def evt_counter_runner():
+def test_evt_counter_runner():
     """Simulate the evt_counter using the Python runner."""
     hdl_toplevel_lang = os.getenv("HDL_TOPLEVEL_LANG", "verilog")
     sim = os.getenv("SIM", "icarus")
@@ -97,7 +97,7 @@ def evt_counter_runner():
         waves=True
     )
 if __name__ == "__main__":
-    evt_counter_runner()
+    test_evt_counter_runner()
 
 
 

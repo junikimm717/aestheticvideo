@@ -113,7 +113,7 @@ async def test_a(dut):
 
     
 
-def spi_con_runner():
+def test_spi_con_runner():
     """Simulate the counter using the Python runner."""
     hdl_toplevel_lang = os.getenv("HDL_TOPLEVEL_LANG", "verilog")
     sim = os.getenv("SIM", "icarus")
@@ -148,4 +148,4 @@ def spi_con_runner():
         )
 
 if __name__ == "__main__":
-    spi_con_runner()
+    test_spi_con_runner()
