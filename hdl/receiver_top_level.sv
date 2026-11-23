@@ -157,7 +157,7 @@ module receiver_top_level(
     logic [constants::SPI_COPI_WIRES-1:0] copi_stable;
     delay #(
       .WIDTH(1+1+constants::SPI_COPI_WIRES), .DELAY(2)
-    ) (
+    ) spi_input_delay (
       .clk(clk_200mhz), .en(1'b1), 
       .din(receive_d), .dout({dclk_stable, cs_stable, copi_stable})
     );
@@ -267,7 +267,7 @@ module receiver_top_level(
     logic [127:0] decryptor_data_out; 
     logic         decryptor_tlast;
     logic         decryptor_is_G;
-    logic         decyrptor_ghash_correct;
+    logic         decryptor_ghash_correct;
 
     decryptor #(
       .NUM_F_BLOCKS(constants::NUM_F_BLOCKS_PER_SEQUENCE)
@@ -291,7 +291,7 @@ module receiver_top_level(
       .data_out(decryptor_data_out),
       .tlast(decryptor_tlast),
       .out_is_G_block(decryptor_is_G),
-      .out_ghash_correct(decyrptor_ghash_correct)
+      .out_ghash_correct(sw[4] ? decryptor_ghash_correct : 1'b1)
     );
 
     logic fb_chunk_in_tready; // set by downstream
@@ -308,7 +308,7 @@ module receiver_top_level(
       .up_data(decryptor_data_out),
       .up_tlast(decryptor_tlast),
       .up_is_G_block(decryptor_is_G),
-      .up_ghash_correct(decyrptor_ghash_correct),
+      .up_ghash_correct(decryptor_ghash_correct),
 
       .up_valid(decryptor_data_out_valid),
       .down_ready(fb_chunk_in_tready),
