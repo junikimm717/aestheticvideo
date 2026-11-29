@@ -87,7 +87,7 @@ module high_definition_frame_buffer (
       .pixel_tready(),
       .pixel_tdata(camera_pixel),
       // TODO: define the tlast value! you can do it in one line, based on camera h_count/v_count values
-      .pixel_tlast(camera_h_count == 639 && camera_v_count == 359 && camera_valid),  // CHANGE ME
+      .pixel_tlast(camera_h_count == 1279 && camera_v_count == 719 && camera_valid),  // CHANGE ME
       .chunk_tvalid(stacker_axis_tvalid),
       .chunk_tready(camera_axis_tready),
       .chunk_tdata(stacker_axis_tdata),
@@ -279,16 +279,12 @@ module high_definition_frame_buffer (
   // TODO: assign frame_buff_tready
   // This should be done combinationally (either in one-line assign or an always_comb block)
 
-  // just scale down to 360p and emit a blank. idgaf about filling the screen.
-  logic in_window_hdmi;
-  assign in_window_hdmi = active_draw_hdmi && (h_count_hdmi < 640) && (v_count_hdmi < 360);
-
   always_comb begin
-    frame_buff_tready = frame_buff_tlast ? (h_count_hdmi == 639) && (v_count_hdmi == 359) : in_window_hdmi;
+    frame_buff_tready = frame_buff_tlast ? (h_count_hdmi == 1279) && (v_count_hdmi == 719) : active_draw_hdmi;
   end
 
 
-  assign frame_buff_dram = !in_window_hdmi ? 16'h0 : frame_buff_tvalid ? frame_buff_tdata : 16'h2277;
+  assign frame_buff_dram = frame_buff_tvalid ? frame_buff_tdata : 16'h2277;
 
 endmodule
 
