@@ -320,14 +320,24 @@ module receiver_top_level(
       .tlast(stager_tlast)
     );
 
+    logic [31:0] spi_to_decryptor_valid_count;
+    evt_counter_32 #(
+        .MAX_COUNT(100000)
+    ) cntr (
+        .clk  (receiver_clk),
+        .rst  (sys_rst_receiver),
+        .evt  (spi_to_decryptor_valid),
+        .count(spi_to_decryptor_valid_count)
+    );
+
     uart_sampler #(
-        .DATA_WIDTH(16),
-        .INPUT_CLOCK_FREQ(10000000 * constants::PIPELINE_CLK_MULT / constants::PIPELINE_CLK_DIV / constants::PIPELINE_CLK_OUT_DIV)
+        .DATA_WIDTH(32),
+        .INPUT_CLOCK_FREQ(100000000 * constants::PIPELINE_CLK_MULT / constants::PIPELINE_CLK_DIV / constants::PIPELINE_CLK_OUT_DIV)
     ) sampler (
         .clk(receiver_clk),
         .rst(sys_rst_receiver),
 
-        .din(16'hABCD),
+        .din(spi_to_decryptor_valid_count),
         .dout(uart_txd)
     );
 

@@ -77,7 +77,7 @@ module uart_sampler
     // send bytes of data out with UART, plus an extra byte for displaying a sample count for synchronization purposes
 
     localparam DATA_BYTES = (DATA_WIDTH + 7) / 8;
-    localparam LOG_DATA_BYTES = $clog2(DATA_BYTES + 1);
+    localparam LOG_DATA_BYTES = $clog2(DATA_BYTES + 2);
     localparam DATA_WIDTH_PADDED = 8 * DATA_BYTES;
 
     typedef enum {
