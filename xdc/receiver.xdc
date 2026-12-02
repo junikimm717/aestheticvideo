@@ -51,6 +51,8 @@ set_max_delay -datapath_only 6 -from  [get_clocks clk_camera_clk_wiz_0] -to [get
 create_generated_clock -name receiver_clk [get_pins receiver_cw/mmcm_adv_inst/CLKOUT0]
 set_max_delay -datapath_only 6 -from  [get_clocks receiver_clk] -to [get_clocks clk_controller_clk_wiz_0]
 set_max_delay -datapath_only 6 -from  [get_clocks clk_controller_clk_wiz_0] -to [get_clocks receiver_clk]
+set_max_delay -datapath_only 5 -from  [get_clocks receiver_clk] -to [get_clocks clk_camera_clk_wiz_0]
+set_max_delay -datapath_only 5 -from  [get_clocks clk_camera_clk_wiz_0] -to [get_clocks receiver_clk]
 
 
 # USER GREEN LEDS
