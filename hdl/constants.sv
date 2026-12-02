@@ -5,11 +5,14 @@ package constants;
   // AES counter for the block that makes the tag mask. Data never uses it.
   localparam logic [31:0] TAG_MASK_COUNTER = 32'hFFFF_FFFF;
 
-  // clk shared by sender and receiver. see pipeline_clk_wiz.v
-  // Actual frequency is MULT / DIV / OUT_DIV.
+  // see pipeline_clk_wiz.v. Actual frequency is MULT / DIV / OUT_DIV.
   localparam real PIPELINE_CLK_MULT    = 10.0;
   localparam int  PIPELINE_CLK_DIV     = 1;
+`ifdef SENDER
+  localparam real PIPELINE_CLK_OUT_DIV = 7.5;
+`else
   localparam real PIPELINE_CLK_OUT_DIV = 10.0;
+`endif
 
   // spi params that must be shared between sender and receiver
   // send_d[4:0] => copi
