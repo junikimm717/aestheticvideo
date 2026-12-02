@@ -15,4 +15,4 @@ rm -rf "$OUT/hdl" "$OUT/xdc" "$OUT/data" "$OUT/sender.tcl"
 cp -r hdl xdc data sender.tcl "$OUT/"
 
 cd "$OUT"
-lab-bc build ./ sender.tcl
+sudo lab-bc build ./ sender.tcl

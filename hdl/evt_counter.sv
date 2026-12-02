@@ -21,6 +21,26 @@ module evt_counter_32 #(
   end
 endmodule
 
+module evt_counter_64 #(
+    parameter MAX_COUNT = (1 << 63)
+) (
+    input  wire         clk,
+    input  wire         rst,
+    input  wire         evt,
+    output logic [63:0] count
+);
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      count <= 64'b0;
+    end else begin
+      if (evt) begin
+        count <= (count >= MAX_COUNT - 1) ? 0 : count + 64'b1;
+      end
+      /* your code here */
+    end
+  end
+endmodule
+
 module evt_counter #(
     parameter MAX_COUNT = (1 << 23)
 ) (

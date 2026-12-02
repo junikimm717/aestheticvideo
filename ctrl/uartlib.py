@@ -45,3 +45,7 @@ class Sampler:
 
         self.last_count = count
         return int.from_bytes(self.ser.read(self.DATA_BYTES), 'little')
+
+
+    def get_raw_sample(self):
+        return int.from_bytes(self.ser.read(), 'little')

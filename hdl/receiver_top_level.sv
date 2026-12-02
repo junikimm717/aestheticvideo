@@ -320,24 +320,68 @@ module receiver_top_level(
       .tlast(stager_tlast)
     );
 
-    logic [31:0] spi_to_decryptor_valid_count;
-    evt_counter_32 #(
-        .MAX_COUNT(100000)
-    ) cntr (
-        .clk  (receiver_clk),
-        .rst  (sys_rst_receiver),
-        .evt  (spi_to_decryptor_valid),
-        .count(spi_to_decryptor_valid_count)
-    );
+    // logic [31:0] spi_to_decryptor_valid_count;
+    // evt_counter_32 #(
+    //     .MAX_COUNT(100000)
+    // ) cntr (
+    //     .clk  (receiver_clk),
+    //     .rst  (sys_rst_receiver),
+    //     .evt  (spi_to_decryptor_valid),
+    //     .count(spi_to_decryptor_valid_count)
+    // );
+
+    logic [constants::SPI_COPI_WIRES-1:0] copi_stable_1, copi_stable_2;
+    always_ff @(posedge receiver_clk) begin
+      copi_stable_2 <= copi_stable_1;
+      copi_stable_1 <= copi_stable;
+    end
+
+    // spi_data_out_valid_spi_side
+    // spi_data_out_spi_side
+
+    logic spi_data_out_valid_spi_side_1, spi_data_out_valid_spi_side_2;
+    logic [constants::SPI_WORD_WIDTH-1:0] spi_data_out_spi_side_1, spi_data_out_spi_side_2;
+    logic [constants::SPI_WORD_WIDTH-1:0] valid_spi_data;
+
+    always_ff @(posedge receiver_clk) begin
+      spi_data_out_valid_spi_side_2 <= spi_data_out_valid_spi_side_1;
+      spi_data_out_valid_spi_side_1 <= spi_data_out_valid_spi_side;
+      spi_data_out_spi_side_2 <= spi_data_out_spi_side_1;
+      spi_data_out_spi_side_1 <= spi_data_out_spi_side;
+      if (sys_rst_receiver) begin
+        valid_spi_data <= 130'hABCD;
+      end else if (spi_data_out_valid_spi_side_2) begin
+        valid_spi_data <= spi_data_out_spi_side_2;
+      end
+    end
+
+
+  logic cs_stable_3, cs_stable_2, cs_stable_1;
+  always_ff @(posedge receiver_clk) begin
+    cs_stable_3 <= cs_stable_2;
+    cs_stable_2 <= cs_stable_1;
+    cs_stable_1 <= cs_stable;
+  end
+
+  logic [63:0] cs_falling_count;
+
+  evt_counter_32 falling_cs_counter(
+    .clk(receiver_clk),
+    .rst(sys_rst_receiver),
+    .evt(cs_stable_3 == 0 && cs_stable_2 == 1),
+    .count(cs_falling_count)
+  );
+
+
 
     uart_sampler #(
-        .DATA_WIDTH(32),
+        .DATA_WIDTH(64 + constants::SPI_COPI_WIRES + constants::SPI_WORD_WIDTH),
         .INPUT_CLOCK_FREQ(100000000 * constants::PIPELINE_CLK_MULT / constants::PIPELINE_CLK_DIV / constants::PIPELINE_CLK_OUT_DIV)
     ) sampler (
         .clk(receiver_clk),
         .rst(sys_rst_receiver),
 
-        .din(spi_to_decryptor_valid_count),
+        .din({cs_falling_count, copi_stable_2, valid_spi_data}),
         .dout(uart_txd)
     );
 
