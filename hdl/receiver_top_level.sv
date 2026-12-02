@@ -36,7 +36,8 @@ module receiver_top_level(
         output wire         ddr3_clk_n, //general differential clock (n)
         output wire         ddr3_clke, //clock enable
         output wire [1:0]   ddr3_dm, //data mask
-        output wire         ddr3_odt //on-die termination (helps impedance match)
+        output wire         ddr3_odt, //on-die termination (helps impedance match)
+        output logic        uart_txd // UART FPGA->computer
 );
 
     // shut up those RGBs
@@ -317,6 +318,27 @@ module receiver_top_level(
 
       .data_out(stager_data_out),
       .tlast(stager_tlast)
+    );
+
+    logic [31:0] spi_to_decryptor_valid_count;
+    evt_counter_32 #(
+        .MAX_COUNT(100000)
+    ) cntr (
+        .clk  (receiver_clk),
+        .rst  (sys_rst_receiver),
+        .evt  (spi_to_decryptor_valid),
+        .count(spi_to_decryptor_valid_count)
+    );
+
+    uart_sampler #(
+        .DATA_WIDTH(32),
+        .INPUT_CLOCK_FREQ(100000000 * constants::PIPELINE_CLK_MULT / constants::PIPELINE_CLK_DIV / constants::PIPELINE_CLK_OUT_DIV)
+    ) sampler (
+        .clk(receiver_clk),
+        .rst(sys_rst_receiver),
+
+        .din(spi_to_decryptor_valid_count),
+        .dout(uart_txd)
     );
 
     // --------------^^^ RECEIVER_CLK DOMAIN ^^^----------------
