@@ -9,7 +9,7 @@ package constants;
   localparam real PIPELINE_CLK_MULT    = 10.0;
   localparam int  PIPELINE_CLK_DIV     = 1;
 `ifdef SENDER
-  localparam real PIPELINE_CLK_OUT_DIV = 7.5;
+  localparam real PIPELINE_CLK_OUT_DIV = 8.5;
 `else
   localparam real PIPELINE_CLK_OUT_DIV = 10.0;
 `endif
