@@ -51,6 +51,8 @@ set_max_delay -datapath_only 6 -from  [get_clocks clk_camera_clk_wiz_0] -to [get
 create_generated_clock -name receiver_clk [get_pins receiver_cw/mmcm_adv_inst/CLKOUT0]
 set_max_delay -datapath_only 6 -from  [get_clocks receiver_clk] -to [get_clocks clk_controller_clk_wiz_0]
 set_max_delay -datapath_only 6 -from  [get_clocks clk_controller_clk_wiz_0] -to [get_clocks receiver_clk]
+set_max_delay -datapath_only 5 -from  [get_clocks receiver_clk] -to [get_clocks clk_camera_clk_wiz_0]
+set_max_delay -datapath_only 5 -from  [get_clocks clk_camera_clk_wiz_0] -to [get_clocks receiver_clk]
 
 
 # USER GREEN LEDS
@@ -145,30 +147,30 @@ set_property -dict {PACKAGE_PIN E5  IOSTANDARD LVCMOS33} [ get_ports "ss1_c[6]"]
 ##fixed K14 and J15 which were a copy-paste and wrong.
 
 #pmodb[0]
-set_property -dict {PACKAGE_PIN H18 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[0]" ]
+set_property -dict {PACKAGE_PIN H18 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[3]" ]
 #pmodb[1]
-set_property -dict {PACKAGE_PIN G18 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[1]" ]
+set_property -dict {PACKAGE_PIN G18 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[2]" ]
 #pmodb[2]
-set_property -dict {PACKAGE_PIN K14 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[2]" ]
+set_property -dict {PACKAGE_PIN K14 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[1]" ]
 
 #set_property -dict {PACKAGE_PIN J15 IOSTANDARD LVCMOS33 DRIVE 24}  [ get_ports "pmodb_clk" ]
 #set_property -dict {PACKAGE_PIN H16 IOSTANDARD LVCMOS33}  [ get_ports "pmodblock" ]
 #pmodb[3]
-set_property -dict {PACKAGE_PIN J15 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[3]" ]
+set_property -dict {PACKAGE_PIN J15 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[0]" ]
 #pmodb[4]
-set_property -dict {PACKAGE_PIN H16 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[4]" ]
+set_property -dict {PACKAGE_PIN H16 IOSTANDARD LVCMOS33}  [ get_ports "receive_ready" ]
 
 #set_property -dict {PACKAGE_PIN H17 IOSTANDARD LVCMOS33 PULLTYPE PULLUP}  [ get_ports "pmodb_sda" ]
 #set_property -dict {PACKAGE_PIN K16 IOSTANDARD LVCMOS33 PULLTYPE PULLUP}  [ get_ports "pmodb_scl" ]
 #pmodb[5]
 # CS wire
-set_property -dict {PACKAGE_PIN H17 IOSTANDARD LVCMOS33 PULLTYPE PULLUP}  [ get_ports "receive_d[5]" ]
+set_property -dict {PACKAGE_PIN H17 IOSTANDARD LVCMOS33 PULLTYPE PULLUP}  [ get_ports "receive_d[6]" ]
 #pmodb[6]
-set_property -dict {PACKAGE_PIN K16 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[6]" ]
+set_property -dict {PACKAGE_PIN K16 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[5]" ]
 
 #pmodb[7]
 # receiver sends ready
-set_property -dict {PACKAGE_PIN J16 IOSTANDARD LVCMOS33}  [ get_ports "receive_ready" ]
+set_property -dict {PACKAGE_PIN J16 IOSTANDARD LVCMOS33}  [ get_ports "receive_d[4]" ]
 
 #HDMI Signals
 set_property -dict { PACKAGE_PIN V17   IOSTANDARD TMDS_33  } [get_ports {hdmi_clk_n}]

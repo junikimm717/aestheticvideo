@@ -193,19 +193,6 @@ module sender_top_level(
         .pixel_data(camera_pixel)
     );
 
-    logic [10:0]    camera_ds_h_count;
-    logic [9:0]     camera_ds_v_count;
-    logic [15:0]    camera_ds_pixel;
-    logic           camera_ds_valid;
-
-    // 360p adjustment
-    always_ff @(posedge clk_camera)begin
-      camera_ds_valid <= camera_valid && (camera_h_count & 1) == 0 && (camera_v_count & 1) == 0;
-      camera_ds_pixel <= camera_pixel;
-      camera_ds_h_count <= camera_h_count >> 1;
-      camera_ds_v_count <= camera_v_count >> 1;
-    end
-
     logic [15:0] frame_buff_dram; // data out of DRAM frame buffer
 
     // the high_definition_frame_buffer module does all of the
@@ -226,10 +213,10 @@ module sender_top_level(
         // Input data from camera/pixel reconstructor
         .clk_input      (clk_camera),
         .sys_rst_camera  (sys_rst_camera),
-        .camera_valid    (camera_ds_valid),
-        .camera_pixel    (camera_ds_pixel[15:0]),
-        .camera_h_count  (camera_ds_h_count[10:0]),
-        .camera_v_count  (camera_ds_v_count[9:0]),
+        .camera_valid    (camera_valid),
+        .camera_pixel    (camera_pixel[15:0]),
+        .camera_h_count  (camera_h_count[10:0]),
+        .camera_v_count  (camera_v_count[9:0]),
 
         // Output data to HDMI display pipeline
         .clk_output       (clk_pixel),

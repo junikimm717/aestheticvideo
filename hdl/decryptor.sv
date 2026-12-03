@@ -39,6 +39,7 @@ module decryptor
   logic [127:0] intermediate_data;
   logic [ 95:0] current_nonce;
   logic [ 31:0] current_counter;
+  logic         current_counter_is_zero; // literally  just current_counter == 0
   logic         deserial_valid;
 
   decryptor_deserializer #(
@@ -53,6 +54,7 @@ module decryptor
 
     .nonce_out(current_nonce),
     .counter_out(current_counter),
+    .counter_out_is_zero(current_counter_is_zero),
     .data_out_valid(deserial_valid)
   );
 
@@ -61,8 +63,8 @@ module decryptor
   logic is_F_block;
   logic is_nonce_only;
   assign is_G_block = (current_counter == (NUM_F_BLOCKS + 1)) && deserial_valid;
-  assign is_F_block = (current_counter > 0) && (!is_G_block) && deserial_valid;
-  assign is_nonce_only = (current_counter == 0) && deserial_valid;
+  assign is_F_block = !current_counter_is_zero && (!is_G_block) && deserial_valid;
+  assign is_nonce_only = current_counter_is_zero && deserial_valid;
 
   // remember that AES(nonce || 0) is xor-ed against the first F block
   // this is technically inefficient but keep it simple for now wtvr
@@ -106,7 +108,7 @@ module decryptor
       .en(en),
       .data_in_valid(is_nonce_only | is_F_block),
       .data_in(up_data),
-      .restart(current_counter == 0),  // the N block starts a new sequence
+      .restart(current_counter_is_zero),  // the N block starts a new sequence
       .seed(128'b0),
       .secret(hash_secret),
       .data_out(raw_ghash),
@@ -170,6 +172,7 @@ module decryptor_deserializer #(
 
   output logic [ 95:0] nonce_out,
   output logic [ 31:0] counter_out,
+  output logic counter_out_is_zero,
   output logic         data_out_valid
 );
 
@@ -177,12 +180,15 @@ module decryptor_deserializer #(
     if (rst) begin 
       nonce_out <= '0;
       counter_out <= '0;
+      counter_out_is_zero <= 1'b1;
     end else if (en) begin 
       if (data_in_valid) begin 
         if (up_is_hash) begin // next piece of data will be a new row
           counter_out <= '0;
+          counter_out_is_zero <= 1'b1;
         end else begin 
           counter_out <= counter_out + 1;
+          counter_out_is_zero <= 1'b0;
         end
         if (counter_out == 0) begin // first piece of data in the new row
           nonce_out <= up_data[127:32];

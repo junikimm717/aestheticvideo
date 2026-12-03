@@ -65,7 +65,7 @@ module traffic_generator (
   assign read_request_ready = !memrequest_busy && state == RD_HDMI;
 
 
-  localparam MAX_ADDR = 28800;  // adjusted to 360p
+  localparam MAX_ADDR = 115200;
 
   // TODO: define the addresses associated with each read or write command+response!
   // you likely want to use an evt_counter that wraps at the right point, and increments
