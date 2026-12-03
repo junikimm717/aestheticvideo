@@ -24,6 +24,12 @@ if {[llength $files] != 0} {
 set sources_sv [ glob ./hdl/*.sv{,h} ]
 read_verilog -sv $sources_sv
 
+# read in vhdl files
+set sources_vhd [ glob -nocomplain ./hdl/*.vhd ]
+if {[llength $sources_vhd] > 0 } {
+    read_vhdl $sources_vhd
+}
+
 # read in all (if any) verilog files:
 set sources_v [ glob -nocomplain ./hdl/*.v ]
 if {[llength $sources_v] > 0 } {
@@ -54,7 +60,8 @@ generate_target all [get_ips]
 synth_ip [get_ips]
 
 #Run Synthesis
-synth_design -top sender_top_level -part $partNum -verbose -verilog_define SENDER
+# we basically have a macro (see crypto_common.sv) to enable NEOTRNG.
+synth_design -top sender_top_level -part $partNum -verilog_define SENDER -verilog_define NEOTRNG -verbose
 #write_checkpoint -force $outputDir/post_synth.dcp
 report_timing_summary -file $outputDir/post_synth_timing_summary.rpt
 report_utilization -file $outputDir/post_synth_util.rpt -hierarchical -hierarchical_depth 4 -hierarchical_min_primitive_count 0

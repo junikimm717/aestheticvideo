@@ -1,17 +1,44 @@
 `timescale 1ns / 1ps
 `default_nettype none
 
-// get away with just doing a counter?
+// top 64 bits are for nonce, we keep the counter for the bottom 32.
+// So the top 64 bits only really need to be regenerated once every 40 seconds
+// or so which is good enough and we beat that easily.
 module nonce_gen (
     input wire clk,
     input wire rst,
     output logic [95:0] nonce
 );
+  logic       trng_valid;
+  logic [7:0] trng_data;
+
+`ifdef NEOTRNG
+  // see neotrng readme, turned from vhdl to verilog
+  neoTRNG #(
+      .NUM_CELLS    (3),
+      .NUM_INV_START(5),
+      .NUM_RAW_BITS (64),
+      .SIM_MODE     (0)
+  ) neoTRNG_inst (
+      .clk_i   (clk),
+      .rstn_i  (!rst),
+      .enable_i(1'b1),
+      .valid_o (trng_valid),
+      .data_o  (trng_data)
+  );
+`else
+  assign trng_valid = 1'b0;
+  assign trng_data  = 8'b0;
+`endif
+
   always_ff @(posedge clk) begin
     if (rst) begin
-      nonce <= 0;
+      nonce <= 96'b0;
     end else begin
-      nonce <= nonce + 96'd1;
+      nonce[31:0] <= nonce[31:0] + 32'd1;
+      if (trng_valid) begin
+        nonce[95:32] <= {nonce[87:32], trng_data};
+      end
     end
   end
 endmodule
