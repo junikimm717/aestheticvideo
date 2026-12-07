@@ -52,3 +52,4 @@ dist/*/*
 _history/
 
 plots/
+ctrl/__pycache__/
