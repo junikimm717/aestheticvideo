@@ -1,11 +1,12 @@
 import serial
 
 class Sampler:
-    def __init__(self, SERIAL_PORT_NAME="CHANGE ME", BAUD_RATE=460800, DATA_BITS=16):
+    def __init__(self, SERIAL_PORT_NAME="CHANGE ME", BAUD_RATE=460800, DATA = [("test", 16, "d")]):
         self.ser = serial.Serial(SERIAL_PORT_NAME, BAUD_RATE)
         self.ser.reset_input_buffer()
-        self.DATA_BITS = DATA_BITS
-        self.DATA_BYTES = (DATA_BITS + 7) // 8
+        self.DATA = DATA
+        self.DATA_BITS = sum(d[1] for d in DATA)
+        self.DATA_BYTES = (self.DATA_BITS + 7) // 8
         self.PACKET_BYTES = self.DATA_BYTES + 1
         self.last_count = None
 
@@ -46,6 +47,21 @@ class Sampler:
         self.last_count = count
         return int.from_bytes(self.ser.read(self.DATA_BYTES), 'little')
 
+    def get_sample_dict(self):
+        n = self.get_sample()
+        pos = len(self.DATA) - 1
+        output = {}
+        while pos >= 0:
+            output[self.DATA[pos][0]] = n & ((1 << self.DATA[pos][1]) - 1)
+            n = (n >> self.DATA[pos][1])
+            pos = pos - 1
+        return output
 
-    def get_raw_sample(self):
+    def print_sample_dict(self, samp):
+        for d in self.DATA:
+            print(f"{d[0]}: {format(samp[d[0]], d[2])}")
+        print("\n")
+
+
+    def get_raw_stream(self):
         return int.from_bytes(self.ser.read(), 'little')

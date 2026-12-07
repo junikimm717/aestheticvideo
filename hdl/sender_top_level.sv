@@ -417,7 +417,7 @@ module sender_top_level(
         .data_in(spi_in),
         .data_in_valid(spi_in_valid),
         .data_clk_period(spi_data_cycles),
-        .receiver_ready(send_ready_buf[0]),
+        .receiver_ready(send_ready_buf[0] | sw[15]),
         .ready(spi_ready),
         .copi(spi_copi),
         .cs(spi_cs),

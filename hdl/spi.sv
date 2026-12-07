@@ -94,7 +94,7 @@ module spi_per
     );
 
     localparam TOTAL_TRANSACTIONS = (DATA_WIDTH + NUM_COPI_WIRES - 1) / NUM_COPI_WIRES;
-    localparam LOG_TOTAL_TRANSACTIONS = $clog2(TOTAL_TRANSACTIONS+1);
+    localparam LOG_TOTAL_TRANSACTIONS = $clog2(TOTAL_TRANSACTIONS+100);
     localparam DATA_WIDTH_PADDED = NUM_COPI_WIRES * TOTAL_TRANSACTIONS;
 
     typedef enum {IDLE, RECEIVING, SEND} receiver_state;
@@ -140,7 +140,7 @@ module spi_per
                             state <= IDLE; // if cs is 1 in the middle of the transaction, just abort
                         end
                     end else if (dclk == 0 && last_dclk == 1) begin // falling edge
-                        if (num_transactions == TOTAL_TRANSACTIONS) begin // DOESN'T MATTER if cs is 1, we still have to complete this transaction
+                        if (num_transactions >= TOTAL_TRANSACTIONS) begin // DOESN'T MATTER if cs is 1, we still have to complete this transaction
                             state <= SEND;
                         end
                     end
