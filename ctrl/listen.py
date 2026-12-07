@@ -51,7 +51,7 @@ print(f"Number of correct blocks: {correct_block_count}")
 
 errors_by_pos = [len(list(e for e in errors if i in e)) for i in range(1, 27)]
 plt.bar(range(1, 27), errors_by_pos)
-plt.savefig("error_positions.png")
+plt.savefig("plots/error_positions.png")
 
 plt.plot(np.convolve([len(e) > 0 for e in errors], np.ones(1000), 'valid'))
-plt.savefig("error_rate.png")
+plt.savefig("plots/error_rate.png")

@@ -50,3 +50,5 @@ sim_build/
 dist/*/*
 !dist/*/.gitkeep
 _history/
+
+plots/
