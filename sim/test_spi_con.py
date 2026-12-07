@@ -33,19 +33,23 @@ async def test_a(dut):
 
     DATA_WIDTH = int(dut.DATA_WIDTH.value)
     NUM_COPI_WIRES = int(dut.NUM_COPI_WIRES.value)
-    # DATA_CYCLES = int(dut.DATA_CYCLES.value)
-    DATA_CYCLES = 1
     TOTAL_TRANSACTIONS = int(dut.TOTAL_TRANSACTIONS.value)
+    CS_SETUP = int(dut.CS_SETUP.value)
+    CS_HOLD = int(dut.CS_HOLD.value)
+
+    cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
 
     for _ in range(10):
+        DATA_CYCLES = random.randint(1, 8)
         dut._log.info("Starting...")
-        cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
+        
         dut._log.info("Holding reset...")
         dut.data_clk_period.value = max(DATA_CYCLES - 1, 0)
         dut.rst.value = 1
         dut.data_in_valid.value = 0
         n = randomBinary(DATA_WIDTH)
         chunks = split(n, NUM_COPI_WIRES, TOTAL_TRANSACTIONS)
+        
         dut.data_in.value = n
         dut.receiver_ready.value = 1
         await ClockCycles(dut.clk, 3)
@@ -55,9 +59,10 @@ async def test_a(dut):
         await  FallingEdge(dut.clk)
         # spam a bunch of words
         for word in range(4):
-            if word > 0: # next word starts right away
-                n = randomBinary(DATA_WIDTH)
-                chunks = split(n, NUM_COPI_WIRES, TOTAL_TRANSACTIONS)
+            n = randomBinary(DATA_WIDTH)
+            chunks = split(n, NUM_COPI_WIRES, TOTAL_TRANSACTIONS)
+            assert dut.ready.value == 1
+
             dut._log.info("Setting data_in_valid")
             dut.data_in.value = n
             dut.data_in_valid.value = 1
@@ -86,10 +91,21 @@ async def test_a(dut):
             dut.data_in_valid.value = 0 # set data_in_valid back to 0
             # done
             await ClockCycles(dut.clk, DATA_CYCLES,rising=False)
-            assert dut.is_transmitting.value == 0
+
+            for _ in range(CS_HOLD):
+                assert dut.is_transmitting.value == 0
+                assert dut.cs.value == 0
+                assert dut.dclk.value == 0
+                assert dut.ready.value == 0
+                await ClockCycles(dut.clk, 1, rising=False)
+
+            for _ in range(CS_SETUP):
+                assert dut.cs.value == 1
+                assert dut.ready.value == 0
+                await ClockCycles(dut.clk, 1, rising=False)
+
             assert dut.cs.value == 1
             assert dut.ready.value == 1
-            assert dut.dclk.value == 0
 
         dut.data_in_valid.value = 1
         dut.receiver_ready.value = 0 # nothing should start
@@ -122,9 +138,9 @@ def test_spi_con_runner():
     sources = [proj_path / "hdl" / "spi.sv"]
     build_test_args = ["-Wall"]
     parameters = [
-        # {'DATA_WIDTH': 20, 'NUM_COPI_WIRES':5, 'DATA_CLK_PERIOD': 10},
-        # {'DATA_WIDTH': 20, 'NUM_COPI_WIRES':5, 'DATA_CLK_PERIOD': 2},
-        {'DATA_WIDTH': 271, 'NUM_COPI_WIRES':7,}
+        {'DATA_WIDTH': 20, 'NUM_COPI_WIRES':5},
+        {'DATA_WIDTH': 20, 'NUM_COPI_WIRES':5},
+        {'DATA_WIDTH': 271, 'NUM_COPI_WIRES':7}
     ]
     sys.path.append(str(proj_path / "sim"))
     hdl_toplevel = "spi_con"
