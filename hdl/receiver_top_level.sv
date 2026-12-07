@@ -372,41 +372,16 @@ module receiver_top_level(
     .count(cs_falling_count)
   );
 
-  logic [63:0] raw_one_count;
-  evt_counter_64 ones(
-    .clk(clk_200mhz),
-    .rst(sys_rst_200mhz),
-    .evt(spi_data_out_spi_side[0]),
-    .count(raw_one_count)
-  );
-
-  logic [63:0] raw_zero_count;
-  evt_counter_64 zeroes(
-    .clk(clk_200mhz),
-    .rst(sys_rst_200mhz),
-    .evt(~spi_data_out_spi_side[0]),
-    .count(raw_zero_count)
-  );
-
-  logic [63:0] raw_one_count_buf[2];
-  logic [63:0] raw_zero_count_buf[2];
-
-  always_ff @(posedge receiver_clk) begin
-    raw_one_count_buf[2] <= raw_one_count_buf[1];
-    raw_one_count_buf[1] <= raw_one_count;
-    raw_zero_count_buf[2] <= raw_zero_count_buf[1];
-    raw_zero_count_buf[1] <= raw_zero_count;
-  end
 
 
     uart_sampler #(
-        .DATA_WIDTH(64 + 64 + 64 + constants::SPI_COPI_WIRES + constants::SPI_WORD_WIDTH),
+        .DATA_WIDTH(64 + constants::SPI_COPI_WIRES + constants::SPI_WORD_WIDTH),
         .INPUT_CLOCK_FREQ(100000000 * constants::PIPELINE_CLK_MULT / constants::PIPELINE_CLK_DIV / constants::PIPELINE_CLK_OUT_DIV)
     ) sampler (
         .clk(receiver_clk),
         .rst(sys_rst_receiver),
 
-        .din({raw_one_count_buf[2], raw_zero_count_buf[2], cs_falling_count, copi_stable_2, valid_spi_data}),
+        .din({cs_falling_count, copi_stable_2, valid_spi_data}),
         .dout(uart_txd)
     );
 
