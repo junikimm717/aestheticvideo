@@ -241,6 +241,10 @@ module decryptor_stager #(
   } stager_state;
   stager_state state;
 
+
+  // write_complete && up_ghash_correct
+  // write_complete
+
   // 1 if P is receiving and Q is sending, 0 otherwise 
   logic p_recv_q_send;
 

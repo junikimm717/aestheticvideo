@@ -50,3 +50,6 @@ sim_build/
 dist/*/*
 !dist/*/.gitkeep
 _history/
+
+plots/
+ctrl/__pycache__/

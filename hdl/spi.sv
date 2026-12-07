@@ -3,7 +3,9 @@
 module spi_con 
     #(
         parameter DATA_WIDTH = 200, // TODO: change to however many bits the ECC's output is
-        parameter NUM_COPI_WIRES = 5
+        parameter NUM_COPI_WIRES = 5,
+        parameter CS_SETUP = 3,
+        parameter CS_HOLD = 3
     )
     (
         input wire clk,
@@ -24,6 +26,7 @@ module spi_con
     localparam DATA_WIDTH_PADDED = NUM_COPI_WIRES * TOTAL_TRANSACTIONS;
     localparam COUNTER_WIDTH = 5;
     localparam LOG_TOTAL_TRANSACTIONS = $clog2(TOTAL_TRANSACTIONS+1);
+    localparam COOLDOWN_WIDTH = $clog2(CS_SETUP+CS_HOLD+1);
 
 
     logic is_transmitting;
@@ -31,9 +34,10 @@ module spi_con
     logic [COUNTER_WIDTH-1:0] counter;
     logic [LOG_TOTAL_TRANSACTIONS-1:0] num_transactions;
     logic [3:0] cur_data_cycles; 
+    logic [COOLDOWN_WIDTH-1:0] cooldown;
 
     assign dclk = (counter > {1'b0, cur_data_cycles});
-    assign ready = (!is_transmitting) & receiver_ready;
+    assign ready = (!is_transmitting) & receiver_ready & (cooldown == 0);
 
     always_ff @(posedge clk) begin
         if (rst) begin
@@ -43,8 +47,14 @@ module spi_con
             num_transactions <= 0;
             counter <= 0;
             cur_data_cycles <= data_clk_period + 1;
+            cooldown <= 0;
         end else begin
-            if (data_in_valid && ready) begin
+            if (cooldown > 0) begin
+                cooldown <= cooldown - 1;
+                if (cooldown == CS_SETUP+1) begin
+                    cs <= 1;
+                end
+            end else if (data_in_valid && ready) begin
                 data_transmitting <= data_in[DATA_WIDTH-1:NUM_COPI_WIRES];
                 copi <= data_in[NUM_COPI_WIRES-1:0];
                 counter <= counter + 1;
@@ -58,8 +68,8 @@ module spi_con
                 end else if (counter == 2*cur_data_cycles) begin // falling edge of dclk
                     if (num_transactions == TOTAL_TRANSACTIONS) begin // done
                         counter <= 0;
-                        cs <= 1;
                         is_transmitting <= 0;
+                        cooldown <= CS_SETUP + CS_HOLD;
                     end else begin
                         counter <= 1;
                         copi <= data_transmitting[NUM_COPI_WIRES-1:0];
@@ -94,7 +104,7 @@ module spi_per
     );
 
     localparam TOTAL_TRANSACTIONS = (DATA_WIDTH + NUM_COPI_WIRES - 1) / NUM_COPI_WIRES;
-    localparam LOG_TOTAL_TRANSACTIONS = $clog2(TOTAL_TRANSACTIONS+1);
+    localparam LOG_TOTAL_TRANSACTIONS = $clog2(TOTAL_TRANSACTIONS+100);
     localparam DATA_WIDTH_PADDED = NUM_COPI_WIRES * TOTAL_TRANSACTIONS;
 
     typedef enum {IDLE, RECEIVING, SEND} receiver_state;
@@ -109,6 +119,7 @@ module spi_per
     always_ff @(posedge clk) begin
         if (rst) begin
             state <= IDLE;
+            data_out_valid <= 0;
         end else begin
             case (state)
                 IDLE: begin
@@ -133,15 +144,14 @@ module spi_per
                     last_dclk <= dclk;
                     data_out_valid <= 0;
                     if (dclk == 1 && last_dclk == 0) begin // rising edge
-                        if (cs == 0) begin
-                            data_out_padded <= {copi, data_out_padded[DATA_WIDTH_PADDED-1:NUM_COPI_WIRES]};
-                            num_transactions <= num_transactions + 1;
-                        end else begin
-                            state <= IDLE; // if cs is 1 in the middle of the transaction, just abort
-                        end
-                    end else if (dclk == 0 && last_dclk == 1) begin // falling edge
-                        if (num_transactions == TOTAL_TRANSACTIONS) begin // DOESN'T MATTER if cs is 1, we still have to complete this transaction
+                        data_out_padded <= {copi, data_out_padded[DATA_WIDTH_PADDED-1:NUM_COPI_WIRES]};
+                        num_transactions <= num_transactions + 1;
+                    end 
+                    if (cs == 1) begin
+                        if (num_transactions != 0) begin
                             state <= SEND;
+                        end else begin
+                            state <= IDLE;
                         end
                     end
                 end

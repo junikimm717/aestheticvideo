@@ -387,12 +387,8 @@ module sender_top_level(
 
     // convenience so we make sure our wires are *actually correct*!
     logic [129:0] spi_debug;
-    // should read ABCDE on seven seg display, any permutation is a wrong wiring
-    assign spi_debug = 129'b1_0000_1_0000_1_0000_0
-                    + 129'b1_0000_1_0000_0_0000_1_0
-                   + 129'b1_0000_1_0000_0_0000_0_00
-                  + 129'b1_0000_0_0000_1_0000_1_000
-                 + 129'b1_0000_0_0000_1_0000_0_0000;
+    // different values in each copi chunk, so that we can uniquely determine errors
+    assign spi_debug = 130'b00001_00010_00011_00100_00101_00110_00111_01000_01001_01010_01011_01100_01101_01110_01111_10000_10001_10010_10011_10100_10101_10110_10111_11000_11001_11010;
 
     logic [129:0] spi_in;
     logic         spi_in_valid;
@@ -417,7 +413,7 @@ module sender_top_level(
         .data_in(spi_in),
         .data_in_valid(spi_in_valid),
         .data_clk_period(spi_data_cycles),
-        .receiver_ready(send_ready_buf[0]),
+        .receiver_ready(send_ready_buf[0] | sw[15]),
         .ready(spi_ready),
         .copi(spi_copi),
         .cs(spi_cs),
