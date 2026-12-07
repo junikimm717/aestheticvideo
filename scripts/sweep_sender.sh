@@ -6,7 +6,7 @@ DIR="$(realpath "$(dirname "$0" )" )"
 
 cd "$DIR/.."
 
-PERIODS="10.0 9.5 9.0 8.5 8.0 7.75 7.5"
+PERIODS="9.0 8.5 8.25 8.125 8.0 7.875 7.75 7.625 7.5"
 
 KEY=dist/receiver/data/secret.mem
 if [ ! -e "$KEY" ]; then
@@ -22,7 +22,7 @@ for p in $PERIODS; do
     cp -r hdl xdc data sender.tcl "$OUT/"
     cp "$KEY" "$OUT/data/secret.mem"
 
-    sed -i "/\`ifdef SENDER/,/\`else/ s/PIPELINE_CLK_OUT_DIV = [0-9.]*;/PIPELINE_CLK_OUT_DIV = $p;/" "$OUT/hdl/constants.sv"
+    sed -i '' "/\`ifdef SENDER/,/\`else/ s/PIPELINE_CLK_OUT_DIV = [0-9.]*;/PIPELINE_CLK_OUT_DIV = $p;/" "$OUT/hdl/constants.sv"
     grep -A1 '`ifdef SENDER' "$OUT/hdl/constants.sv" | grep -q "OUT_DIV = $p;"
 
     echo "=== building $OUT"

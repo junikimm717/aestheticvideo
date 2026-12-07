@@ -300,6 +300,9 @@ module receiver_top_level(
     logic [127:0] stager_data_out;
     logic         stager_tlast;
 
+    logic decryptor_up_ghash_correct;
+    assign decryptor_up_ghash_correct = sw[4] ? decryptor_ghash_correct : 1'b1;
+
     decryptor_stager #(
       .NUM_F_BLOCKS(constants::NUM_F_BLOCKS_PER_SEQUENCE)
     ) stager (
@@ -309,7 +312,7 @@ module receiver_top_level(
       .up_data(decryptor_data_out),
       .up_tlast(decryptor_tlast),
       .up_is_G_block(decryptor_is_G),
-      .up_ghash_correct(sw[4] ? decryptor_ghash_correct : 1'b1),
+      .up_ghash_correct(decryptor_up_ghash_correct),
 
       .up_valid(decryptor_data_out_valid),
       .down_ready(fb_chunk_in_tready),
@@ -372,16 +375,87 @@ module receiver_top_level(
     .count(cs_falling_count)
   );
 
+  logic [129:0] spi_debug;
+  // different values in each copi chunk, so that we can uniquely determine errors
+  assign spi_debug = 130'b00001_00010_00011_00100_00101_00110_00111_01000_01001_01010_01011_01100_01101_01110_01111_10000_10001_10010_10011_10100_10101_10110_10111_11000_11001_11010;
+
+  logic [63:0] correct_spi_data_count;
+  logic [63:0] valid_spi_data_count;
+
+  evt_counter_64 correct_spi_data_counter(
+    .clk(receiver_clk),
+    .rst(sys_rst_receiver),
+    .evt(valid_spi_data == spi_debug && spi_data_out_valid_spi_side_2),
+    .count(correct_spi_data_count)
+  );
+  
+
+  evt_counter_64 valid_spi_data_counter(
+    .clk(receiver_clk),
+    .rst(sys_rst_receiver),
+    .evt(spi_data_out_valid_spi_side_2),
+    .count(valid_spi_data_count)
+  );
+
+
+  // decryptor_stager #(
+  //     .NUM_F_BLOCKS(constants::NUM_F_BLOCKS_PER_SEQUENCE)
+  //   ) stager (
+  //     .clk(receiver_clk), 
+  //     .rst(sys_rst_crypto),
+
+  //     .up_data(decryptor_data_out),
+  //     .up_tlast(decryptor_tlast),
+  //     .up_is_G_block(decryptor_is_G),
+  //     .up_ghash_correct(decryptor_up_ghash_correct),
+
+  //     .up_valid(decryptor_data_out_valid),
+  //     .down_ready(fb_chunk_in_tready),
+  //     .ready(stager_ready),
+  //     .valid(stager_data_out_valid),
+
+  //     .data_out(stager_data_out),
+  //     .tlast(stager_tlast)
+  //   );
+
+  logic is_correct_block_2, is_correct_block_1;
+  logic is_block_2, is_block_1;
+  always_ff @(posedge receiver_clk) begin
+    is_correct_block_2 <= is_correct_block_1;
+    is_correct_block_1 <= decryptor_data_out_valid & decryptor_is_G & decryptor_up_ghash_correct;
+
+    is_block_2 <= is_block_1;
+    is_block_1 <= decryptor_data_out_valid & decryptor_is_G;
+  end
+
+  logic [63:0] correct_block_count;
+  logic [63:0] block_count;
+
+  evt_counter_64 correct_block_counter(
+    .clk(receiver_clk),
+    .rst(sys_rst_receiver),
+    .evt(is_correct_block_2),
+    .count(correct_block_count)
+  );
+
+  evt_counter_64 block_counter(
+    .clk(receiver_clk),
+    .rst(sys_rst_receiver),
+    .evt(is_block_2),
+    .count(block_count)
+  );
+
+
 
 
     uart_sampler #(
-        .DATA_WIDTH(64 + constants::SPI_COPI_WIRES + constants::SPI_WORD_WIDTH),
+        .DATA_WIDTH(64+64+64+64+64 + constants::SPI_COPI_WIRES + constants::SPI_WORD_WIDTH),
         .INPUT_CLOCK_FREQ(100000000 * constants::PIPELINE_CLK_MULT / constants::PIPELINE_CLK_DIV / constants::PIPELINE_CLK_OUT_DIV)
     ) sampler (
         .clk(receiver_clk),
         .rst(sys_rst_receiver),
 
-        .din({cs_falling_count, copi_stable_2, valid_spi_data}),
+        .din({correct_block_count, block_count, valid_spi_data_count, correct_spi_data_count, cs_falling_count, copi_stable_2, valid_spi_data}),
         .dout(uart_txd)
     );
 
