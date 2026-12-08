@@ -1,7 +1,11 @@
 package constants;
   localparam int GHASH_DELAY = 1;
   localparam int AES_DELAY = 11;
-  localparam int NUM_F_BLOCKS_PER_SEQUENCE = 80;  // 640 x 16 / 128
+`ifdef ECC
+  localparam int NUM_F_BLOCKS_PER_SEQUENCE = 160;
+`else
+  localparam int NUM_F_BLOCKS_PER_SEQUENCE = 80;
+`endif
   // AES counter for the block that makes the tag mask. Data never uses it.
   localparam logic [31:0] TAG_MASK_COUNTER = 32'hFFFF_FFFF;
 
@@ -11,7 +15,11 @@ package constants;
 `ifdef SENDER
   localparam real PIPELINE_CLK_OUT_DIV = 8.5;
 `else
-  localparam real PIPELINE_CLK_OUT_DIV = 10.0;
+  `ifdef ECC
+    localparam real PIPELINE_CLK_OUT_DIV = 20.0;
+  `else
+    localparam real PIPELINE_CLK_OUT_DIV = 10.0;
+  `endif
 `endif
 
   // spi params that must be shared between sender and receiver
@@ -20,6 +28,13 @@ package constants;
   // send_d[6]   => dclk
   // send_ready  = receiver's ready, driven by the receiver (pmodb[7])
   // we send every word as  {is_hash, tlast, data[127:0]}
-  localparam SPI_WORD_WIDTH = 1 + 1 + 128;
+  localparam MESSAGE_WIDTH = 1 + 1 + 128;
   localparam SPI_COPI_WIRES = 5;
+
+`ifdef ECC
+  localparam ENCODED_MESSAGE_WIDTH = 155;
+  localparam ECC_PARITY_BITS = 5;
+  localparam ECC_NUM_BLOCKS = 26;
+  localparam ECC_BLOCK_SIZE = 5;
+`endif
 endpackage

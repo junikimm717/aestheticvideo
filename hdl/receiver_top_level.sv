@@ -153,6 +153,7 @@ module receiver_top_level(
     // ---------------- BEGIN RECEIVER PIPELINE ---------------- 
     // ---------------vvv CLK_200MHZ DOMAIN vvv-----------------
 
+`ifdef ECC
     // pipeline spi input to avoid metastability 
     logic dclk_stable, cs_stable;
     logic [constants::SPI_COPI_WIRES-1:0] copi_stable;
@@ -165,9 +166,9 @@ module receiver_top_level(
 
     logic spi_to_decryptor_ready; // set by downstream
     logic spi_data_out_valid_spi_side; 
-    logic [constants::SPI_WORD_WIDTH-1:0] spi_data_out_spi_side; // to downstream
+    logic [constants::ENCODED_MESSAGE_WIDTH-1:0] spi_data_out_spi_side; // to downstream
     spi_per #(
-      .DATA_WIDTH(constants::SPI_WORD_WIDTH),
+      .DATA_WIDTH(155),
       .NUM_COPI_WIRES(constants::SPI_COPI_WIRES)
     ) spi_in (
       .clk(clk_200mhz), .rst(sys_rst_200mhz),
@@ -182,14 +183,117 @@ module receiver_top_level(
     // UPSTREAM: spi_in
     logic decryptor_ready; // set by downstream
     logic spi_to_decryptor_valid; 
-    logic [constants::SPI_WORD_WIDTH-1:0] spi_to_decryptor_data_out; 
+    logic [constants::ENCODED_MESSAGE_WIDTH-1:0] spi_to_decryptor_data_out; 
+
+    // we can't break apart anything yet, since we will have
+    // the ecc in here eventually. Everything goes through the fifo, 
+    // tlast signal is folded into data
+    clockdomain_fifo #(
+      .DEPTH(4096),
+      .DATA_WIDTH(155), 
+      .PROGFULL_DEPTH(8) // this is not actually relevant
+    ) spi_to_decryptor (
+      .sender_rst(sys_rst_200mhz),
+      .sender_clk(clk_200mhz),
+      .sender_axis_tvalid(spi_data_out_valid_spi_side),
+      .sender_axis_tready(spi_to_decryptor_ready),
+      .sender_axis_tdata(spi_data_out_spi_side),
+      .sender_axis_tlast(1'b0),
+      .sender_axis_prog_full(),
+    // ---------------^^^ CLK_200MHZ DOMAIN ^^^-----------------
+    // --------------vvv RECEIVER_CLK DOMAIN vvv----------------
+      .receiver_clk(receiver_clk),
+      .receiver_axis_tvalid(spi_to_decryptor_valid),
+      .receiver_axis_tready(sw[1] ? decoder_ready : 1'b1),
+      .receiver_axis_tdata(spi_to_decryptor_data_out),
+      .receiver_axis_tlast(),
+      .receiver_axis_prog_empty()
+    );
+
+    // convenience to check that our wires are correct (see sender)
+    logic [6:0] ss_c;
+    logic [constants::ENCODED_MESSAGE_WIDTH-1:0] sd;
+    always_ff @(posedge receiver_clk) begin 
+      if (sys_rst_receiver) begin 
+        sd <= '0;
+      end else if (spi_to_decryptor_valid) begin 
+        sd <= spi_to_decryptor_data_out; 
+      end
+    end
+    seven_segment_controller ssc (
+      .clk(receiver_clk), 
+      .rst(sys_rst_receiver), 
+      .val({12'b0, 
+        // should read ABCDE, for wires in positions 43210 mod 5
+        sd[19], sd[14], sd[9], sd[4],
+        sd[18], sd[13], sd[8], sd[3],
+        sd[17], sd[12], sd[7], sd[2],
+        sd[16], sd[11], sd[6], sd[1],
+        sd[15], sd[10], sd[5], sd[0]
+      }),
+      .cat(ss_c),
+      .an({ss0_an, ss1_an})
+    );
+    assign ss0_c = sw[1] ? '0 : ss_c;
+    assign ss1_c = sw[1] ? '0 : ss_c;
+
+    logic [constants::MESSAGE_WIDTH-1:0] ecc_data_out;
+    logic         ecc_data_out_valid;
+    // assign ecc_data_out = spi_to_decryptor_data_out;
+    // assign ecc_data_out_valid = spi_to_decryptor_valid;
+    logic decoder_ready;
+    vt_block_decode #(
+      .NUM_BLOCKS(26),
+      .BLOCK_SIZE(constants::ECC_BLOCK_SIZE),
+      .NUM_PARITY_BITS(constants::ECC_PARITY_BITS)
+    ) decoder (
+      .clk(receiver_clk),
+      .rst(sys_rst_receiver),
+      .data_in(spi_to_decryptor_data_out),
+      .up_valid(spi_to_decryptor_valid),
+      .down_ready(decryptor_ready),
+      .valid(ecc_data_out_valid),
+      .ready(decoder_ready),
+      .data_out(ecc_data_out)
+    );
+`else
+    // pipeline spi input to avoid metastability 
+    logic dclk_stable, cs_stable;
+    logic [constants::SPI_COPI_WIRES-1:0] copi_stable;
+    delay #(
+      .WIDTH(1+1+constants::SPI_COPI_WIRES), .DELAY(2)
+    ) spi_input_delay (
+      .clk(clk_200mhz), .en(1'b1), 
+      .din(receive_d), .dout({dclk_stable, cs_stable, copi_stable})
+    );
+
+    logic spi_to_decryptor_ready; // set by downstream
+    logic spi_data_out_valid_spi_side; 
+    logic [constants::MESSAGE_WIDTH-1:0] spi_data_out_spi_side; // to downstream
+    spi_per #(
+      .DATA_WIDTH(constants::MESSAGE_WIDTH),
+      .NUM_COPI_WIRES(constants::SPI_COPI_WIRES)
+    ) spi_in (
+      .clk(clk_200mhz), .rst(sys_rst_200mhz),
+      .cs(cs_stable), .copi(copi_stable), .dclk(dclk_stable), 
+      .down_ready(spi_to_decryptor_ready),
+
+      .data_out_valid(spi_data_out_valid_spi_side),
+      .data_out(spi_data_out_spi_side),
+      .ready(receive_ready)
+    );
+
+    // UPSTREAM: spi_in
+    logic decryptor_ready; // set by downstream
+    logic spi_to_decryptor_valid; 
+    logic [constants::MESSAGE_WIDTH-1:0] spi_to_decryptor_data_out; 
 
     // we can't break apart anything yet, since we will have
     // the ecc in here eventually. Everything goes through the fifo, 
     // tlast signal is folded into data
     clockdomain_fifo #(
       .DEPTH(32),
-      .DATA_WIDTH(constants::SPI_WORD_WIDTH), 
+      .DATA_WIDTH(constants::MESSAGE_WIDTH), 
       .PROGFULL_DEPTH(8) // this is not actually relevant
     ) spi_to_decryptor (
       .sender_rst(sys_rst_200mhz),
@@ -211,7 +315,7 @@ module receiver_top_level(
 
     // convenience to check that our wires are correct (see sender)
     logic [6:0] ss_c;
-    logic [constants::SPI_WORD_WIDTH-1:0] sd;
+    logic [constants::MESSAGE_WIDTH-1:0] sd;
     always_ff @(posedge receiver_clk) begin 
       if (sys_rst_receiver) begin 
         sd <= '0;
@@ -237,10 +341,11 @@ module receiver_top_level(
     assign ss1_c = sw[1] ? '0 : ss_c;
 
     // TODO: wire up ECC once initial test is good
-    logic [129:0] ecc_data_out;
+    logic [constants::MESSAGE_WIDTH-1:0] ecc_data_out;
     logic         ecc_data_out_valid;
     assign ecc_data_out = spi_to_decryptor_data_out;
     assign ecc_data_out_valid = spi_to_decryptor_valid;
+`endif
 
     logic [127:0] secret;
     logic [127:0] hash_secret;
@@ -339,12 +444,103 @@ module receiver_top_level(
       copi_stable_1 <= copi_stable;
     end
 
-    // spi_data_out_valid_spi_side
-    // spi_data_out_spi_side
+`ifdef ECC
+    logic ecc_data_out_valid_1, ecc_data_out_valid_2;
+    logic [129:0] ecc_data_out_1, ecc_data_out_2;
+    logic [129:0] valid_ecc_data;
 
+    always_ff @(posedge receiver_clk) begin
+      ecc_data_out_valid_2 <= ecc_data_out_valid_1;
+      ecc_data_out_valid_1 <= ecc_data_out_valid;
+      ecc_data_out_2 <= ecc_data_out_1;
+      ecc_data_out_1 <= ecc_data_out;
+      if (sys_rst_receiver) begin
+        valid_ecc_data <= 130'hABCD;
+      end else if (ecc_data_out_valid_2) begin
+        valid_ecc_data <= ecc_data_out_2;
+      end
+    end
+
+
+  logic cs_stable_3, cs_stable_2, cs_stable_1;
+  always_ff @(posedge receiver_clk) begin
+    cs_stable_3 <= cs_stable_2;
+    cs_stable_2 <= cs_stable_1;
+    cs_stable_1 <= cs_stable;
+  end
+
+  logic [63:0] cs_falling_count;
+
+  evt_counter_32 falling_cs_counter(
+    .clk(receiver_clk),
+    .rst(sys_rst_receiver),
+    .evt(cs_stable_3 == 0 && cs_stable_2 == 1),
+    .count(cs_falling_count)
+  );
+
+  logic [129:0] spi_debug;
+  // different values in each copi chunk, so that we can uniquely determine errors
+  assign spi_debug = 130'b00001_00010_00011_00100_00101_00110_00111_01000_01001_01010_01011_01100_01101_01110_01111_10000_10001_10010_10011_10100_10101_10110_10111_11000_11001_11010;
+
+  logic [63:0] correct_ecc_data_count;
+  logic [63:0] valid_ecc_data_count;
+
+  evt_counter_64 correct_spi_data_counter(
+    .clk(receiver_clk),
+    .rst(sys_rst_receiver),
+    .evt(valid_ecc_data == spi_debug && ecc_data_out_valid_2),
+    .count(correct_ecc_data_count)
+  );
+  
+
+  evt_counter_64 valid_ecc_data_counter(
+    .clk(receiver_clk),
+    .rst(sys_rst_receiver),
+    .evt(ecc_data_out_valid),
+    .count(valid_ecc_data_count)
+  );
+
+  logic is_correct_block_2, is_correct_block_1;
+  logic is_block_2, is_block_1;
+  always_ff @(posedge receiver_clk) begin
+    is_correct_block_2 <= is_correct_block_1;
+    is_correct_block_1 <= decryptor_data_out_valid & decryptor_is_G & decryptor_up_ghash_correct;
+
+    is_block_2 <= is_block_1;
+    is_block_1 <= decryptor_data_out_valid & decryptor_is_G;
+  end
+
+  logic [63:0] correct_block_count;
+  logic [63:0] block_count;
+
+  evt_counter_64 correct_block_counter(
+    .clk(receiver_clk),
+    .rst(sys_rst_receiver),
+    .evt(is_correct_block_2),
+    .count(correct_block_count)
+  );
+
+  evt_counter_64 block_counter(
+    .clk(receiver_clk),
+    .rst(sys_rst_receiver),
+    .evt(is_block_2),
+    .count(block_count)
+  );
+
+    uart_sampler #(
+        .DATA_WIDTH(64+64+64+64+64 + constants::SPI_COPI_WIRES + constants::MESSAGE_WIDTH),
+        .INPUT_CLOCK_FREQ(100000000 * constants::PIPELINE_CLK_MULT / constants::PIPELINE_CLK_DIV / constants::PIPELINE_CLK_OUT_DIV)
+    ) sampler (
+        .clk(receiver_clk),
+        .rst(sys_rst_receiver),
+
+        .din({correct_block_count, block_count, valid_ecc_data_count, correct_ecc_data_count, cs_falling_count, copi_stable_2, valid_ecc_data}),
+        .dout(uart_txd)
+    );
+`else
     logic spi_data_out_valid_spi_side_1, spi_data_out_valid_spi_side_2;
-    logic [constants::SPI_WORD_WIDTH-1:0] spi_data_out_spi_side_1, spi_data_out_spi_side_2;
-    logic [constants::SPI_WORD_WIDTH-1:0] valid_spi_data;
+    logic [constants::MESSAGE_WIDTH-1:0] spi_data_out_spi_side_1, spi_data_out_spi_side_2;
+    logic [constants::MESSAGE_WIDTH-1:0] valid_spi_data;
 
     always_ff @(posedge receiver_clk) begin
       spi_data_out_valid_spi_side_2 <= spi_data_out_valid_spi_side_1;
@@ -397,27 +593,6 @@ module receiver_top_level(
     .count(valid_spi_data_count)
   );
 
-
-  // decryptor_stager #(
-  //     .NUM_F_BLOCKS(constants::NUM_F_BLOCKS_PER_SEQUENCE)
-  //   ) stager (
-  //     .clk(receiver_clk), 
-  //     .rst(sys_rst_crypto),
-
-  //     .up_data(decryptor_data_out),
-  //     .up_tlast(decryptor_tlast),
-  //     .up_is_G_block(decryptor_is_G),
-  //     .up_ghash_correct(decryptor_up_ghash_correct),
-
-  //     .up_valid(decryptor_data_out_valid),
-  //     .down_ready(fb_chunk_in_tready),
-  //     .ready(stager_ready),
-  //     .valid(stager_data_out_valid),
-
-  //     .data_out(stager_data_out),
-  //     .tlast(stager_tlast)
-  //   );
-
   logic is_correct_block_2, is_correct_block_1;
   logic is_block_2, is_block_1;
   always_ff @(posedge receiver_clk) begin
@@ -445,11 +620,8 @@ module receiver_top_level(
     .count(block_count)
   );
 
-
-
-
     uart_sampler #(
-        .DATA_WIDTH(64+64+64+64+64 + constants::SPI_COPI_WIRES + constants::SPI_WORD_WIDTH),
+        .DATA_WIDTH(64+64+64+64+64 + constants::SPI_COPI_WIRES + constants::MESSAGE_WIDTH),
         .INPUT_CLOCK_FREQ(100000000 * constants::PIPELINE_CLK_MULT / constants::PIPELINE_CLK_DIV / constants::PIPELINE_CLK_OUT_DIV)
     ) sampler (
         .clk(receiver_clk),
@@ -458,6 +630,7 @@ module receiver_top_level(
         .din({correct_block_count, block_count, valid_spi_data_count, correct_spi_data_count, cs_falling_count, copi_stable_2, valid_spi_data}),
         .dout(uart_txd)
     );
+`endif
 
     // --------------^^^ RECEIVER_CLK DOMAIN ^^^----------------
     // ---------------- END RECEIVER PIPELINE ------------------
