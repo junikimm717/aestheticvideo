@@ -168,7 +168,7 @@ module receiver_top_level(
     logic spi_data_out_valid_spi_side; 
     logic [constants::ENCODED_MESSAGE_WIDTH-1:0] spi_data_out_spi_side; // to downstream
     spi_per #(
-      .DATA_WIDTH(155),
+      .DATA_WIDTH(constants::ENCODED_MESSAGE_WIDTH),
       .NUM_COPI_WIRES(constants::SPI_COPI_WIRES)
     ) spi_in (
       .clk(clk_200mhz), .rst(sys_rst_200mhz),
@@ -190,7 +190,7 @@ module receiver_top_level(
     // tlast signal is folded into data
     clockdomain_fifo #(
       .DEPTH(4096),
-      .DATA_WIDTH(155), 
+      .DATA_WIDTH(constants::ENCODED_MESSAGE_WIDTH), 
       .PROGFULL_DEPTH(8) // this is not actually relevant
     ) spi_to_decryptor (
       .sender_rst(sys_rst_200mhz),
