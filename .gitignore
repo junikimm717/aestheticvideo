@@ -53,3 +53,5 @@ _history/
 
 plots/
 ctrl/__pycache__/
+
+*.zip

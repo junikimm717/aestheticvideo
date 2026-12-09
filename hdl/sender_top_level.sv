@@ -352,6 +352,32 @@ module sender_top_level(
     logic         ser_tlast;
     logic         spi_ready;
 
+`ifdef ECC
+    logic encoder_ready;
+    // UPSTREAM: encryptor
+    // row => N F...F G
+    encryption_serializer #(
+        .NUM_F_BLOCKS(constants::NUM_F_BLOCKS_PER_SEQUENCE)
+    ) serialize (
+        .clk(sender_clk),
+        .rst(sys_rst_crypto),
+
+        .up_fin(enc_fin),
+        .up_ghash(enc_ghash),
+        .up_nonce(enc_nonce),
+        .up_counter(enc_counter),
+        .up_tlast(enc_tlast),
+
+        .up_valid(enc_valid),
+        .down_ready(encoder_ready),
+        .ready(ser_ready),
+        .valid(ser_valid),
+
+        .data(ser_data),
+        .is_hash(ser_is_hash),
+        .tlast(ser_tlast)
+    );
+`else
     // UPSTREAM: encryptor
     // row => N F...F G
     encryption_serializer #(
@@ -375,6 +401,7 @@ module sender_top_level(
         .is_hash(ser_is_hash),
         .tlast(ser_tlast)
     );
+`endif
 
     // TODO: wire ECC once we understand the error characteristics.
 
@@ -403,9 +430,45 @@ module sender_top_level(
         send_ready_buf <= {send_ready, send_ready_buf[1]};
     end
 
+`ifdef ECC
+    logic [constants::ENCODED_MESSAGE_WIDTH-1:0] spi_in_encoded;
+    
+    logic encoder_valid;
+    vt_block_encode #(
+        .NUM_BLOCKS(constants::ECC_NUM_BLOCKS),
+        .BLOCK_SIZE(constants::ECC_BLOCK_SIZE),
+        .NUM_PARITY_BITS(constants::ECC_PARITY_BITS)
+    ) encoder (
+        .clk(sender_clk),
+        .rst(sys_rst_crypto),
+        .data_in(spi_in),
+        .up_valid(spi_in_valid),
+        .down_ready(spi_ready),
+        .ready(encoder_ready),
+        .valid(encoder_valid),
+        .data_out(spi_in_encoded)
+    );
+
     // UPSTREAM: serializer
     spi_con #(
-        .DATA_WIDTH(constants::SPI_WORD_WIDTH),
+        .DATA_WIDTH(constants::ENCODED_MESSAGE_WIDTH),
+        .NUM_COPI_WIRES(constants::SPI_COPI_WIRES)
+    ) spi_out (
+        .clk(sender_clk),
+        .rst(sys_rst_crypto),
+        .data_in(spi_in_encoded),
+        .data_in_valid(encoder_valid),
+        .data_clk_period(spi_data_cycles),
+        .receiver_ready(send_ready_buf[0] | sw[15]),
+        .ready(spi_ready),
+        .copi(spi_copi),
+        .cs(spi_cs),
+        .dclk(spi_dclk)
+    );
+`else
+    // UPSTREAM: serializer
+    spi_con #(
+        .DATA_WIDTH(constants::MESSAGE_WIDTH),
         .NUM_COPI_WIRES(constants::SPI_COPI_WIRES)
     ) spi_out (
         .clk(sender_clk),
@@ -419,6 +482,7 @@ module sender_top_level(
         .cs(spi_cs),
         .dclk(spi_dclk)
     );
+`endif
 
     // Just register everything together so there aren't skibidi timing things.
     always_ff @(posedge sender_clk) begin

@@ -386,7 +386,7 @@ module decryptor_stager #(
   evt_counter #(
     .MAX_COUNT(NUM_F_BLOCKS)
   ) write_ctr (
-    .clk(clk), .rst(rst), .evt(write_F_block), .count(write_addr)
+    .clk(clk), .rst(rst || write_complete), .evt(write_F_block), .count(write_addr)
   );
 
   evt_counter #(
