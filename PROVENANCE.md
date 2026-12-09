@@ -120,11 +120,11 @@ Constraints, scripts and other files
   - By Juni Kim, Eric Zhan, and Srinivas Arun.
 - sender.tcl, receiver.tcl, sender_ecc.tcl, receiver_ecc.tcl
   - Vivado build scripts.
-  - Adapted from the lab build script (Eric Zhan, Juni Kim).
+  - Adapted from the lab build script (Eric Zhan, Juni Kim, Srinivas Arun).
 - scripts/build_sender.sh, scripts/build_sender_ecc.sh, scripts/build_receiver.sh, scripts/build_receiver_ecc.sh, 
   scripts/flash_sender.sh, scripts/flash_receiver.sh, scripts/sweep_sender.sh
   - Build and flash each board. sweep_sender.sh builds the sender at several clock periods for the link tests.
-  - By Juni Kim
+  - By Juni Kim and Srinivas Arun
 - scripts/gen_secret_mem.py, scripts/prepare_secret.sh
   - Generate a random key, compute the hash key from it, and write secret.mem.
   - By Juni Kim
