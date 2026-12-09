@@ -18,11 +18,14 @@ HDL
   - SPI controller and peripheral for the five-lane link between the boards.
   - By Srinivas Arun, later fixes by Eric Zhan and Juni Kim.
 - hdl/ecc.sv
-  - Hamming encoder and decoder. Tested in simulation but bypassed in the final design.
+  - Parametrized Hamming encoder and decoder. Tested in simulation but bypassed in the final design.
   - By Srinivas Arun, written from the standard Hamming code.
+- hdl/vt_ecc.sv
+  - Parametrized VT encoder and decoder, and block versions of both. Tested in simulation.
+  - By Srinivas Arun, written from scratch based on algorithm spec. 
 - hdl/uart.sv
   - UART transmitter and a sampler that sends debug counters to a laptop.
-  - By Srinivas Arun. Follows the 6.205 UART lab
+  - By Srinivas Arun. extension of 6.205 UART lab
 - hdl/secret_loader.sv
   - Loads the key and hash key from secret.mem at startup.
   - By Juni Kim.
@@ -93,13 +96,16 @@ the GCM spec test vectors.
   - encryption, decryption, serializer and stager under random stalls
   - By Eric Zhan and Juni Kim
 - sim/test_spi_con.py, sim/test_spi_per.py
-  - SPI controller and peripheral 
+  - tests for modified SPI controller and peripheral 
   - By Srinivas Arun
 - sim/test_hamming_encode.py, sim/test_hamming_decode.py
-  - Hamming code tests
+  - Hamming encoding and decoding tests
   - By Srinivas Arun
 - sim/test_uart_sampler.py
-  - UART sampler
+  - UART sampler tests
+  - By Srinivas Arun
+- sim/test_vt_encode.py, sim/test_vt_decode, sim/test_vt_block_encode, sim/test_vt_block_decode
+  - Tests for VT encoding and decoding, and block versions
   - By Srinivas Arun
 - sim/test_stacker.py, sim/test_unstacker.py: test stacker and unstacker for bugs
   - By Juni Kim
@@ -112,11 +118,11 @@ Constraints, scripts and other files
   - Pin and timing constraints.
   - Started from the lab constraints file, customized for our links.
   - By Juni Kim, Eric Zhan, and Srinivas Arun.
-- sender.tcl, receiver.tcl
+- sender.tcl, receiver.tcl, sender_ecc.tcl, receiver_ecc.tcl
   - Vivado build scripts.
   - Adapted from the lab build script (Eric Zhan, Juni Kim).
-- scripts/build_sender.sh, scripts/build_receiver.sh, scripts/flash_sender.sh, scripts/flash_receiver.sh,
-  scripts/sweep_sender.sh
+- scripts/build_sender.sh, scripts/build_sender_ecc.sh, scripts/build_receiver.sh, scripts/build_receiver_ecc.sh, 
+  scripts/flash_sender.sh, scripts/flash_receiver.sh, scripts/sweep_sender.sh
   - Build and flash each board. sweep_sender.sh builds the sender at several clock periods for the link tests.
   - By Juni Kim
 - scripts/gen_secret_mem.py, scripts/prepare_secret.sh
@@ -125,10 +131,11 @@ Constraints, scripts and other files
 - data/rom.mem, data/rom_vflip.mem
   - Camera register settings read by camera_registers.
   - Provided by Lab.
-- ctrl/uartlib.py, ctrl/listen.py
-  - Laptop scripts that read the debug counters over UART.
+- ctrl/uartlib.py, ctrl/listen.py, ctrl/listen_ecc.py
+  - Python scripts that read the profiling counters over UART.
+  - By Srinivas Arun
 - ctrl/test_ports.py
-  - From Lab, adopted by Srinivas Arun.
+  - From Lab
 - requirements.txt, .gitignore, .dev106.toml, .svlangserver/settings.json
   - Python packages, git settings, and dev container and linter settings.
   - Written and modified by all three team members.
